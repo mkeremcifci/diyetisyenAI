@@ -130,6 +130,7 @@ class AnalyzeRequest(BaseModel):
     sevdigi_yemekler: list[str] = Field(default_factory=list)
     sevmedigi_yemekler: list[str] = Field(default_factory=list)
     diyet_tercihi: str = "normal"
+    gunluk_insulin_dozu: Optional[float] = None
 
 
 @app.get("/api/health")
@@ -166,6 +167,7 @@ def analyze(req: AnalyzeRequest):
         sevdigi_yemekler=req.sevdigi_yemekler,
         sevmedigi_yemekler=req.sevmedigi_yemekler,
         diyet_tercihi=req.diyet_tercihi,
+        gunluk_insulin_dozu=req.gunluk_insulin_dozu,
     )
     plan = ai_engine.build_full_plan(patient)
     report_md = generate_homework_report_md(plan)

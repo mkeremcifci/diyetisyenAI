@@ -179,6 +179,7 @@ export default function App() {
         kan_degerleri[k] = cleaned === "" ? null : Number(cleaned);
       }
 
+      const insCleaned = String(form.gunluk_insulin_dozu || "").trim().replace(",", ".");
       const payload = {
         ad_soyad: form.ad_soyad,
         yas: Number(form.yas),
@@ -194,6 +195,7 @@ export default function App() {
         sevdigi_yemekler: form.sevdigi_yemekler,
         sevmedigi_yemekler: form.sevmedigi_yemekler,
         kan_degerleri,
+        gunluk_insulin_dozu: insCleaned === "" ? null : Number(insCleaned),
       };
 
       const res = await fetch(`${API_BASE}/api/analyze`, {
@@ -352,14 +354,26 @@ export default function App() {
                 </label>
               </div>
 
-              <label className="field">
-                <span>Diyet Tercihi</span>
-                <select value={form.diyet_tercihi} onChange={(e) => updateField("diyet_tercihi", e.target.value)}>
-                  <option value="normal">Normal</option>
-                  <option value="vejetaryen">Vejetaryen</option>
-                  <option value="vegan">Vegan</option>
-                </select>
-              </label>
+              <div className="grid-2">
+                <label className="field">
+                  <span>Diyet Tercihi</span>
+                  <select value={form.diyet_tercihi} onChange={(e) => updateField("diyet_tercihi", e.target.value)}>
+                    <option value="normal">Normal</option>
+                    <option value="vejetaryen">Vejetaryen</option>
+                    <option value="vegan">Vegan</option>
+                  </select>
+                </label>
+                <label className="field">
+                  <span>Günlük İnsülin <small className="unit">(Ü — ops.)</small></span>
+                  <input
+                    type="text"
+                    inputMode="decimal"
+                    value={form.gunluk_insulin_dozu || ""}
+                    onChange={(e) => updateField("gunluk_insulin_dozu", e.target.value)}
+                    placeholder="Örn. 40"
+                  />
+                </label>
+              </div>
             </div>
 
             <div className="form-section">
@@ -517,6 +531,9 @@ export default function App() {
                 <button className={activeTab === "menu" ? "tab active" : "tab"} onClick={() => setActiveTab("menu")}>
                   📅 7 Günlük Menü
                 </button>
+                <button className={activeTab === "cho" ? "tab active" : "tab"} onClick={() => setActiveTab("cho")}>
+                  🍞 Karbonhidrat Sayımı
+                </button>
                 <button className={activeTab === "clinical" ? "tab active" : "tab"} onClick={() => setActiveTab("clinical")}>
                   🧪 Klinik, PES &amp; İlaçlar
                 </button>
@@ -530,48 +547,139 @@ export default function App() {
 
               {activeTab === "menu" && (
                 <div className="menu-grid">
-                  {plan.haftalik_menu.map((day) => (
-                    <article className="day-card" key={day.gun}>
-                      <div className="day-header">
-                        <h3>{day.gun}</h3>
-                        <div className="day-badges">
-                          <span className="pill">{day.gunluk_toplam.kcal} kcal · %{day.kalori_uyum_yuzde}</span>
-                          <span className="pill-soft">PRO {day.gunluk_toplam.protein_g}g</span>
-                          <span className="pill-soft">CHO {day.gunluk_toplam.karbonhidrat_g}g</span>
-                          <span className="pill-soft">YAĞ {day.gunluk_toplam.yag_g}g</span>
-                          <span className="pill-soft">Lif {day.gunluk_toplam.lif_g}g</span>
-                          <span className="pill-soft">Na {day.gunluk_toplam.sodyum_mg}mg</span>
+                  {plan.haftalik_menu.map((day) => {
+                    const oc = day.ogun_cho_sayimi || {};
+                    const choBadge = (k) =>
+                      oc[k] ? (
+                        <span className="cho-inline-badge">
+                          {oc[k].cho_g}g CHO · {oc[k].cho_degisimi} değ.
+                        </span>
+                      ) : null;
+                    return (
+                      <article className="day-card" key={day.gun}>
+                        <div className="day-header">
+                          <h3>{day.gun}</h3>
+                          <div className="day-badges">
+                            <span className="pill">{day.gunluk_toplam.kcal} kcal · %{day.kalori_uyum_yuzde}</span>
+                            <span className="pill-soft">PRO {day.gunluk_toplam.protein_g}g</span>
+                            <span className="pill-soft">
+                              CHO {day.gunluk_toplam.karbonhidrat_g}g ({day.gunluk_toplam.cho_degisimi} değ.)
+                            </span>
+                            <span className="pill-soft">YAĞ {day.gunluk_toplam.yag_g}g</span>
+                            <span className="pill-soft">Lif {day.gunluk_toplam.lif_g}g</span>
+                            <span className="pill-soft">Na {day.gunluk_toplam.sodyum_mg}mg</span>
+                          </div>
                         </div>
-                      </div>
 
-                      <div className="meals-stack">
-                        <div className="meal-row">
-                          <span className="meal-tag">Kahvaltı</span>
-                          <p>{day.kahvalti}</p>
+                        <div className="meals-stack">
+                          <div className="meal-row">
+                            <span className="meal-tag">Kahvaltı</span>
+                            <p>{day.kahvalti} {choBadge("kahvalti")}</p>
+                          </div>
+                          <div className="meal-row">
+                            <span className="meal-tag">Kuşluk</span>
+                            <p>{day.kusluk_ara_ogun} {choBadge("kusluk")}</p>
+                          </div>
+                          <div className="meal-row">
+                            <span className="meal-tag">Öğle</span>
+                            <p>{day.ogle} {choBadge("ogle")}</p>
+                          </div>
+                          <div className="meal-row">
+                            <span className="meal-tag">İkindi</span>
+                            <p>{day.ikindi_ara_ogun} {choBadge("ikindi")}</p>
+                          </div>
+                          <div className="meal-row">
+                            <span className="meal-tag">Akşam</span>
+                            <p>{day.aksam} {choBadge("aksam")}</p>
+                          </div>
                         </div>
-                        <div className="meal-row">
-                          <span className="meal-tag">Kuşluk</span>
-                          <p>{day.kusluk_ara_ogun}</p>
-                        </div>
-                        <div className="meal-row">
-                          <span className="meal-tag">Öğle</span>
-                          <p>{day.ogle}</p>
-                        </div>
-                        <div className="meal-row">
-                          <span className="meal-tag">İkindi</span>
-                          <p>{day.ikindi_ara_ogun}</p>
-                        </div>
-                        <div className="meal-row">
-                          <span className="meal-tag">Akşam</span>
-                          <p>{day.aksam}</p>
-                        </div>
-                      </div>
 
-                      <div className="drug-note">
-                        <strong>💊 İlaç &amp; Su Notu:</strong> {day.ilac_ve_su_notu}
+                        <div className="drug-note">
+                          <strong>💊 İlaç &amp; Su Notu:</strong> {day.ilac_ve_su_notu}
+                        </div>
+                      </article>
+                    );
+                  })}
+                </div>
+              )}
+
+              {activeTab === "cho" && plan.menu_optimizasyon_ozeti?.karbonhidrat_sayimi && (
+                <div className="two-col">
+                  <div className="panel">
+                    <h3>Öğün Bazlı Karbonhidrat Sayımı (15 g = 1 Değişim)</h3>
+                    <div className="info-box">
+                      Hedef Günlük CHO: <strong>{plan.menu_optimizasyon_ozeti.karbonhidrat_sayimi.hedef_gunluk_cho_g} g</strong> (
+                      <strong>{plan.menu_optimizasyon_ozeti.karbonhidrat_sayimi.hedef_gunluk_cho_degisimi} CHO değişimi</strong>) ·
+                      Menü Ortalaması: <strong>{plan.menu_optimizasyon_ozeti.ortalama_karbonhidrat_g} g</strong> (
+                      <strong>{plan.menu_optimizasyon_ozeti.karbonhidrat_sayimi.ortalama_gunluk_cho_degisimi} CHO değişimi</strong>)
+                    </div>
+
+                    {plan.menu_optimizasyon_ozeti.karbonhidrat_sayimi.insulin_cho_orani_500_kurali && (
+                      <div className="warn-box">
+                        <strong>500 Kuralı (İnsülin / CHO Oranı):</strong> 1 Ünite hızlı etkili insülin ≈{" "}
+                        <strong>{plan.menu_optimizasyon_ozeti.karbonhidrat_sayimi.insulin_cho_orani_500_kurali} g CHO</strong>
+                        <p>Günlük toplam insülin: {plan.menu_optimizasyon_ozeti.karbonhidrat_sayimi.gunluk_insulin_dozu} Ü. Yalnızca eğitim/hesaplama referansıdır; insülin dozu mutlaka hekim tarafından belirlenir.</p>
                       </div>
-                    </article>
-                  ))}
+                    )}
+
+                    <table className="data-table">
+                      <thead>
+                        <tr>
+                          <th>Öğün</th>
+                          <th style={{ textAlign: "right" }}>Ort. CHO</th>
+                          <th style={{ textAlign: "right" }}>Net CHO</th>
+                          <th style={{ textAlign: "right" }}>CHO Değişimi</th>
+                          {plan.menu_optimizasyon_ozeti.karbonhidrat_sayimi.insulin_cho_orani_500_kurali && (
+                            <th style={{ textAlign: "right" }}>Tahm. Bolus</th>
+                          )}
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {[
+                          ["kahvalti", "Kahvaltı"],
+                          ["kusluk", "Kuşluk Ara Öğün"],
+                          ["ogle", "Öğle"],
+                          ["ikindi", "İkindi Ara Öğün"],
+                          ["aksam", "Akşam"],
+                        ].map(([k, lbl]) => {
+                          const row = plan.menu_optimizasyon_ozeti.karbonhidrat_sayimi.ogun_ortalamalari[k];
+                          return (
+                            <tr key={k}>
+                              <td>{lbl}</td>
+                              <td className="num">{row.ort_cho_g} g</td>
+                              <td className="num">{row.ort_net_cho_g} g</td>
+                              <td className="num">{row.ort_cho_degisimi}</td>
+                              {plan.menu_optimizasyon_ozeti.karbonhidrat_sayimi.insulin_cho_orani_500_kurali && (
+                                <td className="num">{row.tahmini_bolus_unite} Ü</td>
+                              )}
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+
+                  <div className="panel">
+                    <h3>Türkiye Standart CHO Değişim Referansı</h3>
+                    <table className="data-table">
+                      <thead>
+                        <tr>
+                          <th>Besin / Porsiyon</th>
+                          <th style={{ textAlign: "right" }}>CHO (g)</th>
+                          <th style={{ textAlign: "right" }}>Değişim</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {plan.menu_optimizasyon_ozeti.karbonhidrat_sayimi.referans_listesi.map((ref, idx) => (
+                          <tr key={idx}>
+                            <td>{ref.besin}</td>
+                            <td className="num">{ref.cho_g} g</td>
+                            <td className="num">{ref.degisim}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
                 </div>
               )}
 

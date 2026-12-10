@@ -40,6 +40,7 @@ class PatientProfile:
     sevdigi_yemekler: list[str] = field(default_factory=list)
     sevmedigi_yemekler: list[str] = field(default_factory=list)
     diyet_tercihi: str = "normal"      # normal, vejetaryen, vegan
+    gunluk_insulin_dozu: Optional[float] = None  # Ünite/gün (opsiyonel, 500 kuralı I:C hesabı için)
 
 
 @dataclass

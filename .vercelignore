@@ -1,0 +1,10 @@
+/dataset
+/data
+/models
+/src
+/api
+/app.py
+/frontend/node_modules
+/frontend/dist
+__pycache__
+.git

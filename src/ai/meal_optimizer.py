@@ -69,11 +69,37 @@ def _filter_templates(options: list[dict], c: dict) -> list[dict]:
     return valid or options[:1]
 
 
+def _cho_entry(cho_g: float, lif_g: float) -> dict:
+    cho_r = round(max(0.0, cho_g), 1)
+    lif_r = round(max(0.0, lif_g), 1)
+    # Diyetisyenlik kuralı: Öğündeki posa >= 5 g ise yarısı/tamamı net CHO hesabında belirtilir
+    net_cho = round(max(0.0, cho_r - lif_r), 1)
+    return {
+        "cho_g": cho_r,
+        "lif_g": lif_r,
+        "net_cho_g": net_cho,
+        "cho_degisimi": round(cho_r / 15.0, 1),
+    }
+
+
+TR_CHO_REFERENCE_LIST = [
+    {"besin": "1 ince dilim (25 g) tam buğday / çavdar ekmeği", "cho_g": 15, "degisim": 1.0},
+    {"besin": "1 kase (200 ml) mercimek / tarhana / şehriye çorbası", "cho_g": 15, "degisim": 1.0},
+    {"besin": "3 yemek kaşığı pişmiş bulgur / pirinç pilavı / makarna", "cho_g": 15, "degisim": 1.0},
+    {"besin": "4 yemek kaşığı pişmiş kurubaklagil (mercimek, nohut, fasulye)", "cho_g": 15, "degisim": 1.0},
+    {"besin": "1 orta boy meyve (elma, armut, portakal) veya 1 küçük muz", "cho_g": 15, "degisim": 1.0},
+    {"besin": "1 su bardağı (200 ml) süt / yoğurt / kefir", "cho_g": 12, "degisim": 0.8},
+    {"besin": "1 orta boy haşlanmış patates (90 g)", "cho_g": 15, "degisim": 1.0},
+    {"besin": "3 yemek kaşığı (30 g) yulaf ezmesi", "cho_g": 18, "degisim": 1.2},
+]
+
+
 def optimize_weekly_menu(
     enerji_ve_makrolar: dict,
     constraints_dict: dict,
     ilac_etkilesimleri: list[dict],
     ranked_recipes: dict[str, list[dict]],
+    gunluk_insulin_dozu: Optional[float] = None,
 ) -> tuple[list[dict], dict]:
     """
     Her gün için kalori, protein, karbonhidrat, sodyum hedeflerini ve ML tercih + sağlık skorlarını
@@ -279,6 +305,47 @@ def optimize_weekly_menu(
         if best_combo["include_yogurt"]:
             aksam_parts.append(yan_sut_ad)
 
+        # Öğün bazlı Karbonhidrat Sayımı (15 g = 1 CHO değişimi)
+        bf_cho = best_combo["bf"]["cho"] + b_bf * BREAD_SLICE["cho"]
+        bf_fib = best_combo["bf"]["fib"] + b_bf * BREAD_SLICE["fib"]
+
+        sn1_cho = best_combo["sn1"]["cho"]
+        sn1_fib = best_combo["sn1"]["fib"]
+
+        ogle_cho = (
+            (best_combo["sp"]["est_carbs_g"] if best_combo["sp"] else 0.0)
+            + best_combo["m_lunch"]["est_carbs_g"] * best_combo["p_lunch"]
+            + b_rest * BREAD_SLICE["cho"]
+        )
+        ogle_fib = (
+            (best_combo["sp"]["est_fiber_g"] if best_combo["sp"] else 0.0)
+            + best_combo["m_lunch"]["est_fiber_g"] * best_combo["p_lunch"]
+            + b_rest * BREAD_SLICE["fib"]
+        )
+
+        sn2_cho = best_combo["sn2"]["cho"] if best_combo["sn2"] else 0.0
+        sn2_fib = best_combo["sn2"]["fib"] if best_combo["sn2"] else 0.0
+
+        aksam_cho = (
+            best_combo["m_dinner"]["est_carbs_g"] * best_combo["p_dinner"]
+            + (best_combo["sal"]["est_carbs_g"] if best_combo["sal"] else 0.0)
+            + (YOGURT_SIDE["cho"] if best_combo["include_yogurt"] else 0.0)
+        )
+        aksam_fib = (
+            best_combo["m_dinner"]["est_fiber_g"] * best_combo["p_dinner"]
+            + (best_combo["sal"]["est_fiber_g"] if best_combo["sal"] else 0.0)
+        )
+
+        ogun_cho = {
+            "kahvalti": _cho_entry(bf_cho, bf_fib),
+            "kusluk": _cho_entry(sn1_cho, sn1_fib),
+            "ogle": _cho_entry(ogle_cho, ogle_fib),
+            "ikindi": _cho_entry(sn2_cho, sn2_fib),
+            "aksam": _cho_entry(aksam_cho, aksam_fib),
+        }
+        tot["cho_degisimi"] = round(tot["karbonhidrat_g"] / 15.0, 1)
+        tot["net_cho_g"] = round(max(0.0, tot["karbonhidrat_g"] - tot["lif_g"]), 1)
+
         weekly_plan.append(
             {
                 "gun": day_name,
@@ -287,11 +354,26 @@ def optimize_weekly_menu(
                 "ogle": " + ".join(ogle_parts),
                 "ikindi_ara_ogun": best_combo["sn2"]["ad"] if best_combo["sn2"] else "Şekersiz bitki çayı / maden suyu (opsiyonel)",
                 "aksam": " + ".join(aksam_parts),
+                "ogun_cho_sayimi": ogun_cho,
                 "gunluk_toplam": tot,
                 "kalori_uyum_yuzde": acc_pct,
                 "ilac_ve_su_notu": " | ".join(ilac_notlari) if ilac_notlari else f"Günlük {enerji_ve_makrolar['gunluk_su_ml']} ml su",
             }
         )
+
+    ic_ratio = round(500.0 / gunluk_insulin_dozu, 1) if (gunluk_insulin_dozu and gunluk_insulin_dozu > 0) else None
+    meal_avg_cho = {}
+    for meal_key in ("kahvalti", "kusluk", "ogle", "ikindi", "aksam"):
+        avg_g = round(sum(d["ogun_cho_sayimi"][meal_key]["cho_g"] for d in weekly_plan) / len(weekly_plan), 1)
+        avg_net = round(sum(d["ogun_cho_sayimi"][meal_key]["net_cho_g"] for d in weekly_plan) / len(weekly_plan), 1)
+        entry = {
+            "ort_cho_g": avg_g,
+            "ort_net_cho_g": avg_net,
+            "ort_cho_degisimi": round(avg_g / 15.0, 1),
+        }
+        if ic_ratio:
+            entry["tahmini_bolus_unite"] = round(avg_g / ic_ratio, 1)
+        meal_avg_cho[meal_key] = entry
 
     summary = {
         "ortalama_gunluk_kcal": round(sum(d["gunluk_toplam"]["kcal"] for d in weekly_plan) / len(weekly_plan)),
@@ -302,6 +384,15 @@ def optimize_weekly_menu(
         "ortalama_yag_g": round(sum(d["gunluk_toplam"]["yag_g"] for d in weekly_plan) / len(weekly_plan), 1),
         "ortalama_lif_g": round(sum(d["gunluk_toplam"]["lif_g"] for d in weekly_plan) / len(weekly_plan), 1),
         "ortalama_sodyum_mg": round(sum(d["gunluk_toplam"]["sodyum_mg"] for d in weekly_plan) / len(weekly_plan)),
+        "karbonhidrat_sayimi": {
+            "hedef_gunluk_cho_g": round(target_cho, 1),
+            "hedef_gunluk_cho_degisimi": round(target_cho / 15.0, 1),
+            "ortalama_gunluk_cho_degisimi": round(sum(d["gunluk_toplam"]["cho_degisimi"] for d in weekly_plan) / len(weekly_plan), 1),
+            "ogun_ortalamalari": meal_avg_cho,
+            "gunluk_insulin_dozu": gunluk_insulin_dozu,
+            "insulin_cho_orani_500_kurali": ic_ratio,
+            "referans_listesi": TR_CHO_REFERENCE_LIST,
+        },
     }
 
     return weekly_plan, summary

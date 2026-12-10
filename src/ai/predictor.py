@@ -282,6 +282,7 @@ class DietAI:
             assessment["kisitlar"],
             assessment["ilac_etkilesimleri"],
             ranked_recipes,
+            gunluk_insulin_dozu=patient.gunluk_insulin_dozu,
         )
 
         return {
@@ -356,10 +357,43 @@ def generate_homework_report_md(plan: dict) -> str:
         uyarilar = "; ".join(ilac["turkce_uyarilar"]) if ilac["turkce_uyarilar"] else "Özel uyarı yok."
         lines.append(f"- **{ilac['girilen_ilac']}** (*{ilac['eslesen_etken_madde'] or 'Eşleşmedi'}*): {uyarilar}")
 
+    cho_info = opt.get("karbonhidrat_sayimi", {})
+    if cho_info:
+        lines.extend(
+            [
+                "",
+                "## 6. Öğün Bazlı Karbonhidrat Sayımı (15 g = 1 CHO Değişimi)",
+                f"- **Hedef Günlük CHO:** `{cho_info['hedef_gunluk_cho_g']} g` (**{cho_info['hedef_gunluk_cho_degisimi']} CHO değişimi**) | "
+                f"**7 Günlük Menü Ort.:** `{opt['ortalama_karbonhidrat_g']} g` (**{cho_info['ortalama_gunluk_cho_degisimi']} CHO değişimi**)",
+            ]
+        )
+        if cho_info.get("insulin_cho_orani_500_kurali"):
+            lines.append(
+                f"- **İnsülin/Karbonhidrat Oranı (500 Kuralı):** 1 Ünite hızlı etkili insülin ≈ **{cho_info['insulin_cho_orani_500_kurali']} g CHO** "
+                f"*(Günlük toplam insülin: {cho_info['gunluk_insulin_dozu']} Ü — yalnızca eğitim amaçlıdır, doz kararı hekime aittir)*"
+            )
+        lines.extend(
+            [
+                "",
+                "| Öğün | Ort. CHO (g) | Ort. Net CHO (g) | CHO Değişimi (15 g) |",
+                "| :--- | :---: | :---: | :---: |",
+            ]
+        )
+        meal_labels = [
+            ("kahvalti", "Kahvaltı"),
+            ("kusluk", "Kuşluk Ara Öğün"),
+            ("ogle", "Öğle"),
+            ("ikindi", "İkindi Ara Öğün"),
+            ("aksam", "Akşam"),
+        ]
+        for mk, mlbl in meal_labels:
+            v = cho_info["ogun_ortalamalari"][mk]
+            lines.append(f"| {mlbl} | {v['ort_cho_g']} g | {v['ort_net_cho_g']} g | {v['ort_cho_degisimi']} |")
+
     lines.extend(
         [
             "",
-            "## 6. 7 Günlük Optimize Edilmiş Türk Mutfağı Menü Planı",
+            "## 7. 7 Günlük Optimize Edilmiş Türk Mutfağı Menü Planı",
             f"> **Optimizasyon Özeti:** 7 Günlük Ortalama **{opt['ortalama_gunluk_kcal']} kcal** (Hedef: {opt['hedef_kalori_kcal']} kcal — **%{opt['ortalama_kalori_uyum_yuzde']} uyum**) | "
             f"Ort. PRO: `{opt['ortalama_protein_g']} g` | Ort. CHO: `{opt['ortalama_karbonhidrat_g']} g` | Ort. YAĞ: `{opt['ortalama_yag_g']} g` | Ort. Lif: `{opt['ortalama_lif_g']} g` | Ort. Sodyum: `{opt['ortalama_sodyum_mg']} mg`",
             "",
@@ -368,14 +402,16 @@ def generate_homework_report_md(plan: dict) -> str:
 
     for g in plan["haftalik_menu"]:
         t = g["gunluk_toplam"]
+        oc = g.get("ogun_cho_sayimi", {})
+        fmt_c = lambda k: f" *[{oc[k]['cho_g']}g CHO / {oc[k]['cho_degisimi']} değ.]*" if k in oc else ""
         lines.extend(
             [
-                f"### {g['gun']} *(Toplam: {t['kcal']} kcal — %{g['kalori_uyum_yuzde']} uyum | PRO: {t['protein_g']}g, CHO: {t['karbonhidrat_g']}g, YAĞ: {t['yag_g']}g, Lif: {t['lif_g']}g, Na: {t['sodyum_mg']}mg)*",
-                f"- **Kahvaltı:** {g['kahvalti']}",
-                f"- **Kuşluk:** {g['kusluk_ara_ogun']}",
-                f"- **Öğle:** {g['ogle']}",
-                f"- **İkindi:** {g['ikindi_ara_ogun']}",
-                f"- **Akşam:** {g['aksam']}",
+                f"### {g['gun']} *(Toplam: {t['kcal']} kcal — %{g['kalori_uyum_yuzde']} uyum | PRO: {t['protein_g']}g, CHO: {t['karbonhidrat_g']}g [{t.get('cho_degisimi', '')} değ.], YAĞ: {t['yag_g']}g, Lif: {t['lif_g']}g, Na: {t['sodyum_mg']}mg)*",
+                f"- **Kahvaltı:** {g['kahvalti']}{fmt_c('kahvalti')}",
+                f"- **Kuşluk:** {g['kusluk_ara_ogun']}{fmt_c('kusluk')}",
+                f"- **Öğle:** {g['ogle']}{fmt_c('ogle')}",
+                f"- **İkindi:** {g['ikindi_ara_ogun']}{fmt_c('ikindi')}",
+                f"- **Akşam:** {g['aksam']}{fmt_c('aksam')}",
                 f"- **İlaç & Su:** {g['ilac_ve_su_notu']}",
                 "",
             ]
