@@ -69,6 +69,37 @@ def _filter_templates(options: list[dict], c: dict) -> list[dict]:
     return valid or options[:1]
 
 
+def _format_household_measure(tarif_adi: str, scale: float) -> str:
+    """Ondalıklı porsiyon (0.75, 1.25 vb.) yerine hastanın anlayacağı Türk ev ölçüsüne çevirir."""
+    t = tarif_adi.lower()
+
+    # 1. Köfte yemekleri -> adet
+    if "köfte" in t or "kofte" in t:
+        adet = max(2, round(4 * scale))
+        return f"{adet} adet (~{adet * 30} g)"
+
+    # 2. Dolma / Karnıyarık / Mücver / Yumurta dolması -> adet
+    if any(k in t for k in ("dolma", "karnıyarık", "karniyarik", "mücver", "mucver", "enginar", "biber")):
+        if "dolma" in t or "karnıyarık" in t or "karniyarik" in t or "mücver" in t:
+            adet = max(1, round(2 * scale))
+            return f"{adet} adet"
+
+    # 3. Parça et / tavuk / balık (ızgara, şiş, but, incik, fırın bütün tavuk) -> gram + köfte büyüklüğü
+    if any(k in t for k in ("ızgara", "izgara", "şiş", "sis", "but", "incik", "bonfile", "biftek", "pirzola", "balık", "balik", "somon", "hamsi", "levrek", "çupra")) and not any(k in t for k in ("sebze", "kabak", "mercimek", "bulgur", "pilav", "güveç", "guvec", "sote", "türlü", "turlu")):
+        grams = round((120 * scale) / 10) * 10
+        kofte_es = max(2, round(grams / 30))
+        return f"{grams} g (~{kofte_es} köfte büyüklüğünde)"
+
+    # 4. Pilav / Bulgur / Makarna / Erişte -> yemek kaşığı (1 porsiyon = 6 yk)
+    if any(k in t for k in ("pilav", "bulgur", "makarna", "erişte", "eriste")):
+        yk = max(3, round(6 * scale))
+        return f"{yk} yemek kaşığı"
+
+    # 5. Varsayılan tencere / sebze / baklagil / tavuklu-etli yemek -> yemek kaşığı (1 porsiyon = 6-7 yk)
+    yk = max(4, round(6 * scale))
+    return f"{yk} yemek kaşığı"
+
+
 def _cho_entry(cho_g: float, lif_g: float) -> dict:
     cho_r = round(max(0.0, cho_g), 1)
     lif_r = round(max(0.0, lif_g), 1)
@@ -288,20 +319,20 @@ def optimize_weekly_menu(
         acc_pct = round(max(0.0, 100.0 - (abs(tot["kcal"] - target_kcal) / target_kcal) * 100.0), 1)
         daily_accuracies.append(acc_pct)
 
-        p_l_str = f"{best_combo['p_lunch']:g} porsiyon"
-        p_d_str = f"{best_combo['p_dinner']:g} porsiyon"
+        p_l_str = _format_household_measure(best_combo["m_lunch"]["tarif_adi"], best_combo["p_lunch"])
+        p_d_str = _format_household_measure(best_combo["m_dinner"]["tarif_adi"], best_combo["p_dinner"])
         tuz_notu = " (az tuzlu)" if is_low_sod else ""
 
         ogle_parts = []
         if best_combo["sp"]:
-            ogle_parts.append(f"1 kase {best_combo['sp']['tarif_adi']} ({round(best_combo['sp']['est_kcal'])} kcal)")
+            ogle_parts.append(f"1 kase (2 kepçe) {best_combo['sp']['tarif_adi']} ({round(best_combo['sp']['est_kcal'])} kcal)")
         ogle_parts.append(f"{p_l_str} {best_combo['m_lunch']['tarif_adi']}{tuz_notu} ({round(best_combo['m_lunch']['est_kcal'] * best_combo['p_lunch'])} kcal)")
         if b_rest > 0:
-            ogle_parts.append(f"{b_rest} dilim {ekmek_ad}")
+            ogle_parts.append(f"{b_rest} ince dilim {ekmek_ad}")
 
         aksam_parts = [f"{p_d_str} {best_combo['m_dinner']['tarif_adi']}{tuz_notu} ({round(best_combo['m_dinner']['est_kcal'] * best_combo['p_dinner'])} kcal)"]
         if best_combo["sal"]:
-            aksam_parts.append(f"{best_combo['sal']['tarif_adi']} ({round(best_combo['sal']['est_kcal'])} kcal)")
+            aksam_parts.append(f"1 kase (5 yemek kaşığı) {best_combo['sal']['tarif_adi']} ({round(best_combo['sal']['est_kcal'])} kcal)")
         if best_combo["include_yogurt"]:
             aksam_parts.append(yan_sut_ad)
 
