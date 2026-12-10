@@ -51,6 +51,7 @@ class FilterConstraints:
     exclude_dairy: bool = False
     exclude_nuts: bool = False
     exclude_egg: bool = False
+    exclude_seafood: bool = False
     exclude_added_sugar: bool = False
     exclude_high_gi: bool = False
     exclude_pastry_fried: bool = True

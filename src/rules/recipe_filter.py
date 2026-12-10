@@ -19,6 +19,8 @@ def filter_safe_recipes(
         where_clauses.append("has_nuts = 0")
     if constraints.exclude_egg:
         where_clauses.append("has_egg = 0")
+    if constraints.exclude_seafood:
+        where_clauses.append("has_seafood = 0")
     if constraints.exclude_added_sugar:
         where_clauses.append("has_added_sugar = 0")
     if constraints.exclude_high_potassium:

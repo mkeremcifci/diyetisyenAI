@@ -23,7 +23,7 @@ Bu dosya, projenin detaylı incelemesi sonucunda tespit edilen eksikler, hatalar
 - [x] **Değişim Listesini vegan/vejetaryen ve alerjilere uyumlu hale getir** (`src/rules/calculator.py`)
   - `sut = 2` ve `et = max(2, ...)` sabitlerini kaldır; vegan veya süt/laktoz alerjili hastada süt/yoğurt değişimini 0 yapıp bitkisel/kurubaklagil/tofu alternatiflerine dağıt.
   - Değişim toplam kalorisi ile hedef kalori arasındaki sapmayı minimize et.
-- [ ] **Tarif besin değeri ve sodyum hesaplarını şeffaflaştır** (`src/preprocessing/enrich_recipes.py`, `src/ai/meal_optimizer.py`)
+- [x] **Tarif besin değeri ve sodyum hesaplarını şeffaflaştır** (`src/preprocessing/enrich_recipes.py`, `src/ai/meal_optimizer.py`)
   - Eşleşmeyen malzemeleri sessizce `0` saymak yerine düşük kapsama oranına (`nutrition_coverage`) sahip tarifleri menü optimizasyonundan ele veya uyar.
   - `meal_optimizer.py` içindeki keyfi `sod_cook_factor` (`0.55` / `0.72`) çarpanını gözden geçir; gerçek sodyum değerini gizleme, düşük tuz uyarısı ver.
 
@@ -31,22 +31,22 @@ Bu dosya, projenin detaylı incelemesi sonucunda tespit edilen eksikler, hatalar
 
 ## 2. Kritik Klinik Güvenlik & Alerji / Kısıt Sızıntıları (Yüksek Öncelik)
 
-- [ ] **"Balık / Deniz Ürünleri" alerjisini backend ve filtreleme motoruna ekle** (`src/rules/models.py`, `src/rules/clinical_rules.py`, `src/rules/recipe_filter.py`, `src/ai/predictor.py`)
+- [x] **"Balık / Deniz Ürünleri" alerjisini backend ve filtreleme motoruna ekle** (`src/rules/models.py`, `src/rules/clinical_rules.py`, `src/rules/recipe_filter.py`, `src/ai/predictor.py`)
   - `FilterConstraints` içine `exclude_seafood: bool = False` ekle.
   - `clinical_rules.py` içinde `"balik"` / `"deniz"` alerjisinde `exclude_seafood = True` yap.
   - SQL sorgularında `has_seafood = 0` filtresini uygula.
-- [ ] **Kahvaltı ve Ara Öğün şablonlarındaki alerji/kısıt/sevmediği yemek sızıntılarını kapat** (`src/ai/meal_optimizer.py`)
+- [x] **Kahvaltı ve Ara Öğün şablonlarındaki alerji/kısıt/sevmediği yemek sızıntılarını kapat** (`src/ai/meal_optimizer.py`)
   - `bf_bitkisel_yulaf` şablonunda badem sütü olduğu için `"nuts": True` olarak düzelt (veya badem sütünü çıkar).
   - Tüm `BREAKFAST_OPTIONS` ve `SNACK_OPTIONS` öğelerine `gluten` etiketi ekle (`bf_tost_ayran`, yulaflı seçenekler vb.) ve `exclude_gluten` kontrolünü `_filter_templates` içine ekle.
   - `_filter_templates` fonksiyonundaki tehlikeli `return valid or options[:1]` fallback'ini kaldır; alerjili hastaya asla yasaklı şablon döndürme (güvenli/nötr fallback oluştur).
   - `optimize_weekly_menu` fonksiyonuna `sevmedigi_yemekler` listesini geçir; kahvaltı, ara öğün ve akşam yan yoğurt seçimlerinde sevmediği malzemeleri filtrele.
   - Reflü/gastrit (domates, portakal) ve K vitamini kısıtı (yeşillik) için şablon filtrelemesi ekle.
   - Kullanılmayan `yan_sut_ad` laktozsuz yoğurt ölü kodunu temizle veya doğru şekilde bağla.
-- [ ] **Eksik hastalık kurallarını tamamla** (`src/rules/clinical_rules.py`)
+- [x] **Eksik hastalık kurallarını tamamla** (`src/rules/clinical_rules.py`)
   - Arayüzde seçilebilen `"Obezite"` ve `"Kalp-Damar Hastalığı"` için `clinical_rules.py` içinde klinik kurallar, kısıtlar (doymuş yağ, sodyum, lif vb.) ve bulgular ekle.
 - [x] **Diyabet + Böbrek hastalığı makro çakışmasını çöz** (`src/rules/calculator.py`)
   - Hem Diyabet hem Böbrek hastası olan bir vakada Böbrek bloğunun `cho_pct = 55` yaparak Diyabetin `cho_pct = 45` kuralını ezmesini engelle (iki hastalık birlikteyken dengeli/kontrollü CHO + kontrollü protein formülü uygula).
-- [ ] **Hipertansiyon + Hiponatremi çakışmasını netleştir** (`src/rules/clinical_rules.py`)
+- [x] **Hipertansiyon + Hiponatremi çakışmasını netleştir** (`src/rules/clinical_rules.py`)
   - Hiponatremi mevcutken sodyum kısıtlaması çelişkisini klinik uyarı ve kısıt seviyesinde tutarlı hale getir.
 - [ ] **Veritabanı malzeme etiket listelerini genişlet ve yeniden üret** (`src/preprocessing/build_recipes.py`)
   - `high_potassium_risk` listesine `borulce`, `barbunya`, `domates`, `salca`, `pazi`, `kabak` vb. eksik yüksek potasyumlu besinleri ekle.
@@ -60,9 +60,9 @@ Bu dosya, projenin detaylı incelemesi sonucunda tespit edilen eksikler, hatalar
 - [ ] **Streamlit uygulamasındaki (`app.py`) çökme hatasını ve eksik alanları düzelt** (`app.py`)
   - `menu_df` oluştururken yalnızca gösterilecek sütunları seç (10 sütuna 7 başlık atama `ValueError` hatasını gider).
   - Yeni eklenen kan değerlerini (`sodyum`, `ure`, `egfr`, `pt_inr`, `tsh`, `hdl`) ve `gunluk_insulin_dozu` alanını Streamlit arayüzüne ekle.
-- [ ] **Boş ana yemek havuzunda `IndexError` çökmesini önle** (`src/ai/meal_optimizer.py`)
+- [x] **Boş ana yemek havuzunda `IndexError` çökmesini önle** (`src/ai/meal_optimizer.py`)
   - `avail_mains` boş kaldığında `rng.choice(avail_mains[:16])` çökmesi yerine anlamlı bir hata/uyarı veya güvenli alternatif döndür.
-- [ ] **İlaç notu varken günlük su hedefinin kaybolmasını düzelt** (`src/ai/meal_optimizer.py`)
+- [x] **İlaç notu varken günlük su hedefinin kaybolmasını düzelt** (`src/ai/meal_optimizer.py`)
   - `ilac_ve_su_notu` alanında hem ilaç zamanlama notlarını hem de günlük su hedefini (`gunluk_su_ml`) her zaman birlikte göster.
 - [ ] **Frontend kan değeri validasyonunu ve eksik alanları düzelt** (`frontend/src/App.jsx`)
   - Kan değeri ve insülin kutularına geçersiz/sayı dışı metin girildiğinde sessizce `null` göndermek yerine kullanıcıya doğrulama uyarısı göster.

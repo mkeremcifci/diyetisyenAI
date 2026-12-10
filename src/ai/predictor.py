@@ -337,6 +337,8 @@ class DietAI:
                 where.append("has_nuts = 0")
             if c.exclude_egg:
                 where.append("has_egg = 0")
+            if c.exclude_seafood:
+                where.append("has_seafood = 0")
             if c.exclude_added_sugar:
                 where.append("has_added_sugar = 0")
             if c.exclude_pastry_fried:
@@ -353,6 +355,7 @@ class DietAI:
                 where.append("is_vegetarian = 1")
 
             if strict_mode:
+                where.append("nutrition_coverage >= 0.5")
                 if c.exclude_high_gi:
                     where.append("high_gi_risk = 0")
                 if c.min_health_score:
@@ -448,6 +451,7 @@ class DietAI:
             assessment["ilac_etkilesimleri"],
             ranked_recipes,
             gunluk_insulin_dozu=patient.gunluk_insulin_dozu,
+            sevmedigi_yemekler=patient.sevmedigi_yemekler,
         )
 
         return {

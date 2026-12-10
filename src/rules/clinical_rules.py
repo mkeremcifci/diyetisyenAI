@@ -60,11 +60,14 @@ def evaluate_clinical_rules(patient: PatientProfile, constraints: FilterConstrai
             }
         )
 
-    # 2. Lipid profili (Kolesterol / LDL / Trigliserid)
+    # 2. Lipid profili (Kolesterol / LDL / HDL / Trigliserid)
+    hdl_limit = 40.0 if cinsiyet in ("erkek", "e", "male", "m") else 50.0
+    low_hdl = bv.hdl is not None and bv.hdl < hdl_limit
     if (
         (bv.ldl is not None and bv.ldl >= 130)
         or (bv.total_kolesterol is not None and bv.total_kolesterol >= 200)
         or (bv.trigliserid is not None and bv.trigliserid >= 150)
+        or low_hdl
         or "kolesterol" in diseases
         or "hiperlipidemi" in diseases
     ):
@@ -77,6 +80,7 @@ def evaluate_clinical_rules(patient: PatientProfile, constraints: FilterConstrai
             [
                 ("Total Kolesterol", bv.total_kolesterol, "mg/dL"),
                 ("LDL", bv.ldl, "mg/dL"),
+                ("HDL", bv.hdl, "mg/dL"),
                 ("Trigliserid", bv.trigliserid, "mg/dL"),
             ],
             fallback="Hiperlipidemi / Yüksek kolesterol tanı beyanına göre (lipid ölçümü girilmedi)",
@@ -144,13 +148,25 @@ def evaluate_clinical_rules(patient: PatientProfile, constraints: FilterConstrai
 
     # 4b. Sodyum (Hiponatremi / Hipernatremi)
     if bv.sodyum is not None and bv.sodyum < 135:
+        had_sodium_restriction = constraints.max_sodium_mg is not None
+        # Hiponatremide agresif sodyum kısıtlaması risklidir; kısıt gevşetilir ve hekim takibi vurgulanır
+        constraints.max_sodium_mg = None
+        constraints.max_portion_sodium_mg = None
+        ek_not = (
+            " Eşlik eden hipertansiyon/böbrek kaynaklı sıkı tuz kısıtlaması hiponatremi nedeniyle geçici olarak gevşetilmiştir."
+            if had_sodium_restriction
+            else ""
+        )
         findings.append(
             {
                 "kategori": "Elektrolit (Hiponatremi)",
                 "siddet": "yuksek",
                 "bulgu": f"Serum Sodyum (Na+): {bv.sodyum} mEq/L (<135)",
                 "olcum_var": True,
-                "beslenme_kurali": "Hiponatremi nedeniyle aşırı sıvı alımından kaçınılmalı (sıvı hedefi hekim onayıyla ~1500 ml düzeyinde kontrollü tutulmalı) ve aşırı/gereksiz tuz kısıtlaması gözden geçirilmelidir.",
+                "beslenme_kurali": (
+                    "Hiponatremi nedeniyle aşırı sıvı alımından kaçınılmalı (sıvı hedefi hekim onayıyla ~1500 ml düzeyinde kontrollü tutulmalı) "
+                    f"ve aşırı/gereksiz tuz kısıtlaması gözden geçirilmelidir.{ek_not}"
+                ),
             }
         )
     elif bv.sodyum is not None and bv.sodyum > 145:
@@ -285,6 +301,33 @@ def evaluate_clinical_rules(patient: PatientProfile, constraints: FilterConstrai
                 "beslenme_kurali": "Anti-inflamatuvar ve düşük glisemik indeksli beslenme uygulanmalı; posa, omega-3 ve yeterli protein ile insülin duyarlılığı desteklenmelidir.",
             }
         )
+    if any(k in diseases for k in ("kalp", "damar", "koroner", "kardiyovaskuler")):
+        constraints.max_portion_sat_fat_g = min(constraints.max_portion_sat_fat_g or 6.5, 6.5)
+        if not (bv.sodyum is not None and bv.sodyum < 135):
+            constraints.max_sodium_mg = min(constraints.max_sodium_mg or 2000, 2000)
+        constraints.min_fiber_g = max(constraints.min_fiber_g, 30)
+        findings.append(
+            {
+                "kategori": "Kalp-Damar Hastalığı",
+                "siddet": "yuksek",
+                "bulgu": "Kalp-Damar Hastalığı (tanı beyanı)",
+                "olcum_var": False,
+                "beslenme_kurali": "Akdeniz / DASH temelli beslenme uygulanmalı; doymuş yağ <%7, trans yağ %0, sodyum <=2000 mg/gün tutulmalı; tam tahıl, kurubaklagil, zeytinyağı ve omega-3 kaynakları önceliklendirilmelidir.",
+            }
+        )
+    if "obez" in diseases:
+        constraints.exclude_added_sugar = True
+        constraints.min_health_score = max(constraints.min_health_score, 65.0)
+        constraints.min_fiber_g = max(constraints.min_fiber_g, 30)
+        findings.append(
+            {
+                "kategori": "Obezite / Ağırlık Yönetimi",
+                "siddet": "orta",
+                "bulgu": "Obezite (tanı beyanı)",
+                "olcum_var": False,
+                "beslenme_kurali": "Enerji yoğunluğu düşük, posa ve protein içeriği dengeli besinler tercih edilmeli; eklenmiş şeker ve rafine karbonhidratlar çıkarılmalı, sürdürülebilir ağırlık kaybı (0.5–1 kg/hafta) hedeflenmelidir.",
+            }
+        )
 
     # 8. Alerjiler & Diyet Tercihleri
     if "gluten" in allergies or "colyak" in diseases or "colyak" in allergies:
@@ -295,6 +338,8 @@ def evaluate_clinical_rules(patient: PatientProfile, constraints: FilterConstrai
         constraints.exclude_nuts = True
     if "yumurta" in allergies:
         constraints.exclude_egg = True
+    if "balik" in allergies or "deniz" in allergies:
+        constraints.exclude_seafood = True
 
     pref = normalize_search_text(patient.diyet_tercihi)
     if pref == "vejetaryen":
