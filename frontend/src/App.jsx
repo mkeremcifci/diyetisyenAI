@@ -142,11 +142,23 @@ export default function App() {
   const [loading, setLoading] = useState(false);
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState("");
+  const [modelAccuracy, setModelAccuracy] = useState(null);
 
   useEffect(() => {
     fetch(`${API_BASE}/api/options`)
       .then((r) => r.json())
       .then((data) => setOptions(data))
+      .catch(() => {});
+
+    fetch(`${API_BASE}/api/metrics`)
+      .then((r) => r.json())
+      .then((data) => {
+        const dc = data?.diet_classifier;
+        const acc = dc?.benchmark?.[dc?.winner]?.test_accuracy;
+        if (typeof acc === "number") {
+          setModelAccuracy((acc * 100).toFixed(1));
+        }
+      })
       .catch(() => {});
   }, []);
 
@@ -247,7 +259,9 @@ export default function App() {
           <div>
             <div className="brand-title-row">
               <h1>Diyetisyen AI</h1>
-              <span className="status-pill">● Model Aktif · %98.8</span>
+              <span className="status-pill">
+                ● Model Aktif{modelAccuracy ? ` · %${modelAccuracy}` : ""}
+              </span>
             </div>
             <p>Klinik Beslenme, İlaç–Besin Etkileşimi &amp; ADIME Ödev Planlayıcı</p>
           </div>
@@ -782,7 +796,7 @@ export default function App() {
                         </div>
                       </div>
                     ))}
-                    <h3 className="panel-subhead">ML DASH Referans Hedefleri</h3>
+                    <h3 className="panel-subhead">Klinik Kılavuz Referans Hedefleri (DASH / TÜBER)</h3>
                     <div className="dash-grid">
                       <div className="dash-item">
                         <span>Maks. Doymuş Yağ</span>

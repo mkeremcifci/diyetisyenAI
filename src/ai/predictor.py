@@ -74,10 +74,66 @@ def _map_food_aversion_to_en(sevmedigi_yemekler: list[str]) -> str:
     return "None"
 
 
+def _compute_clinical_dash_targets(
+    patient: PatientProfile,
+    enerji_ozet: dict,
+    constraints: dict | None = None,
+) -> dict:
+    """DASH / TÜBER / AHA klinik kılavuzlarına göre günlük referans hedefleri hesaplar."""
+    c = constraints or {}
+    kcal = float(enerji_ozet["hedef_kalori_kcal"])
+    diseases_norm = normalize_search_text(" ".join(patient.hastaliklar))
+    bv = patient.kan_degerleri
+
+    has_cardiometabolic = (
+        any(k in diseases_norm for k in ("diyabet", "hipertansiyon", "kolesterol", "hiperlipidemi", "kalp", "karaciger", "nafld"))
+        or (bv.ldl is not None and bv.ldl >= 130)
+        or (bv.total_kolesterol is not None and bv.total_kolesterol >= 200)
+        or (bv.tansiyon_sistolik is not None and bv.tansiyon_sistolik >= 130)
+        or (bv.hba1c is not None and bv.hba1c >= 6.5)
+    )
+    has_glycemic = (
+        any(k in diseases_norm for k in ("diyabet", "insulin", "pkos", "pcos"))
+        or (bv.aclik_glukoz is not None and bv.aclik_glukoz >= 100)
+        or (bv.hba1c is not None and bv.hba1c >= 5.7)
+        or (bv.trigliserid is not None and bv.trigliserid >= 150)
+    )
+    restrict_k = bool(c.get("exclude_high_potassium"))
+
+    sat_fat_pct = 0.07 if has_cardiometabolic else 0.10
+    max_sat_fat_g = round((kcal * sat_fat_pct) / 9.0, 1)
+
+    min_fiber_g = round(max(float(c.get("min_fiber_g") or 25), (kcal / 1000.0) * 14.0), 1)
+
+    if restrict_k:
+        veg_servings = 3.0
+    elif kcal < 1600:
+        veg_servings = 3.0
+    elif kcal <= 2100:
+        veg_servings = 4.0
+    else:
+        veg_servings = 5.0
+
+    if has_glycemic or restrict_k:
+        fruit_servings = 2.0
+    elif kcal < 1600:
+        fruit_servings = 2.0
+    elif kcal <= 2200:
+        fruit_servings = 3.0
+    else:
+        fruit_servings = 4.0
+
+    return {
+        "max_daily_saturated_fat_g": max_sat_fat_g,
+        "min_daily_fiber_g": min_fiber_g,
+        "min_daily_servings_of_vegetables": veg_servings,
+        "min_daily_servings_of_fruit": fruit_servings,
+    }
+
+
 class DietAI:
     def __init__(self, models_dir: Path = MODELS_DIR) -> None:
         self.clf_bundle = joblib.load(models_dir / "diet_classifier.joblib")
-        self.dash_bundle = joblib.load(models_dir / "dash_constraint_regressor.joblib")
         self.vec_bundle = joblib.load(models_dir / "recipe_vectorizer.joblib")
         self.tfidf_matrix = sparse.load_npz(models_dir / "recipe_tfidf_matrix.npz")
         self.case_bundle = joblib.load(models_dir / "case_retriever.joblib")
@@ -167,7 +223,12 @@ class DietAI:
         }
         return df, meta
 
-    def predict_ml_insights(self, patient: PatientProfile, enerji_ozet: dict) -> dict:
+    def predict_ml_insights(
+        self,
+        patient: PatientProfile,
+        enerji_ozet: dict,
+        constraints: dict | None = None,
+    ) -> dict:
         row_df, meta = self._build_patient_features(patient, enerji_ozet["bki"])
 
         clf = self.clf_bundle["pipeline"]
@@ -193,25 +254,8 @@ class DietAI:
             )
         guven_notu = " ".join(note_parts) if note_parts else None
 
-        # Model 2: Klinik DASH Kısıt Tahmincisi (10.000 profil üzerinden)
-        makro = enerji_ozet["makrolar"]
-        pref_map = {"normal": "None", "vejetaryen": "Lacto-vegetarian", "vegan": "Vegan"}
-        dash_row = pd.DataFrame(
-            [
-                {
-                    "max_daily_calories_kcal": enerji_ozet["hedef_kalori_kcal"],
-                    "max_daily_percentage_carbohydrates": makro["karbonhidrat_yuzde"],
-                    "max_daily_percentage_fat": makro["yag_yuzde"],
-                    "max_daily_percentage_protein": makro["protein_yuzde"],
-                    "dietary_preference": pref_map.get(normalize_search_text(patient.diyet_tercihi), "None"),
-                }
-            ]
-        )
-        dash_pred = self.dash_bundle["pipeline"].predict(dash_row)[0]
-        dash_targets = {
-            col: round(float(val), 1)
-            for col, val in zip(self.dash_bundle["target_cols"], dash_pred)
-        }
+        # Klinik kılavuz tabanlı DASH / TÜBER referans hedefleri
+        dash_targets = _compute_clinical_dash_targets(patient, enerji_ozet, constraints)
 
         return {
             "kullanilan_model": self.clf_bundle.get("model_name", "RandomForest"),
@@ -229,11 +273,28 @@ class DietAI:
 
     def retrieve_similar_cases(self, patient: PatientProfile, top_k: int = 2) -> list[dict]:
         primary_disease, _ = _map_disease_to_en(patient.hastaliklar)
+        bv = patient.kan_degerleri
+        biochem_terms: list[str] = []
+        if (bv.hba1c is not None and bv.hba1c >= 5.7) or (bv.aclik_glukoz is not None and bv.aclik_glukoz >= 100):
+            biochem_terms.append("diabetes hyperglycemia")
+        if (bv.tansiyon_sistolik is not None and bv.tansiyon_sistolik >= 130) or (bv.tansiyon_diyastolik is not None and bv.tansiyon_diyastolik >= 85):
+            biochem_terms.append("hypertension")
+        if (bv.ldl is not None and bv.ldl >= 130) or (bv.total_kolesterol is not None and bv.total_kolesterol >= 200) or (bv.trigliserid is not None and bv.trigliserid >= 150):
+            biochem_terms.append("hyperlipidemia cholesterol")
+        if (bv.ferritin is not None and bv.ferritin < 20) or (bv.hemoglobin is not None and bv.hemoglobin < 12):
+            biochem_terms.append("anemia iron deficiency")
+        if (bv.egfr is not None and bv.egfr < 60) or (bv.kreatinin is not None and bv.kreatinin > 1.3) or (bv.potasyum is not None and bv.potasyum >= 5.1):
+            biochem_terms.append("chronic kidney disease")
+        if bv.tsh is not None and bv.tsh > 4.2:
+            biochem_terms.append("hypothyroidism")
+        if bv.urik_asit is not None and bv.urik_asit >= 7.0:
+            biochem_terms.append("gout hyperuricemia")
+
         query_parts = [
             primary_disease,
             " ".join(patient.hastaliklar),
             " ".join(patient.ilaclar),
-            "diabetes hypertension obesity anemia cholesterol" if patient.kan_degerleri.hba1c else "",
+            " ".join(biochem_terms),
         ]
         q = " ".join(p for p in query_parts if p and p != "None")
         if not q.strip():
@@ -373,7 +434,9 @@ class DietAI:
 
     def build_full_plan(self, patient: PatientProfile) -> dict:
         assessment = analyze_patient(patient, recipes_per_category=10).to_dict()
-        ml_insights = self.predict_ml_insights(patient, assessment["enerji_ve_makrolar"])
+        ml_insights = self.predict_ml_insights(
+            patient, assessment["enerji_ve_makrolar"], assessment["kisitlar"]
+        )
         pes_diagnoses = generate_pes_diagnoses(
             patient, assessment["enerji_ve_makrolar"], assessment["klinik_bulgular"]
         )

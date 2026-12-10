@@ -15,10 +15,10 @@ Bu dosya, projenin detaylı incelemesi sonucunda tespit edilen eksikler, hatalar
   - `_build_patient_features` içinde girilmeyen kan değerlerine sabit `120 / 185 / 95` atamak yerine eksik veri durumunu yönet (ör. eksik kan değeri varsa kullanıcıya/rapora *"eksik biyokimya nedeniyle sınırlı güven"* uyarısı ekle veya mevcut LDL/HbA1c/tanı bilgilerini tutarlı şekilde yansıt).
   - `_map_disease_to_en` tek hastalıkla sınırlı kalmasın; çoklu hastalıkları ve Böbrek/Gut/Çölyak/NAFLD/PKOS/Anemi/Hipotiroidi gibi durumları doğru ele al.
   - `food_aversions` alanını sabit `"None"` göndermek yerine hastanın gerçek tercih/kısıtlarıyla besle veya modelden temizle.
-- [ ] **Anlamsız tahmin üreten ML DASH Kısıt Regresyon modelini ($R^2 < 0$) düzelt veya kural tabanlı referansla değiştir** (`src/ai/train_models.py`, `src/ai/predictor.py`, `frontend/src/App.jsx`)
+- [x] **Anlamsız tahmin üreten ML DASH Kısıt Regresyon modelini ($R^2 < 0$) düzelt veya kural tabanlı referansla değiştir** (`src/ai/train_models.py`, `src/ai/predictor.py`, `frontend/src/App.jsx`)
   - `min_daily_fiber_g` ($R^2 = -0.0083$), `min_daily_servings_of_vegetables` ($R^2 = -0.001$) ve `min_daily_servings_of_fruit` ($R^2 = -0.0116$) için ML tahmini sunmak yerine klinik kılavuz tabanlı (kalori/hastalık bazlı) gerçek hedefler kullan veya modeli anlamlı özelliklerle yeniden eğit.
   - Üst bardaki sabit `"● Model Aktif · %98.8"` etiketini `/api/metrics` endpoint'inden dinamik çek.
-- [ ] **Benzer Klinik Vaka (RAG) sorgusundaki sahte hastalık eklemeyi düzelt** (`src/ai/predictor.py`)
+- [x] **Benzer Klinik Vaka (RAG) sorgusundaki sahte hastalık eklemeyi düzelt** (`src/ai/predictor.py`)
   - `retrieve_similar_cases` içindeki `"diabetes hypertension obesity anemia cholesterol" if patient.kan_degerleri.hba1c else ""` satırını kaldır; yalnızca hastada gerçekten yüksek/tanılı olan durumları sorguya ekle.
 - [ ] **Değişim Listesini vegan/vejetaryen ve alerjilere uyumlu hale getir** (`src/rules/calculator.py`)
   - `sut = 2` ve `et = max(2, ...)` sabitlerini kaldır; vegan veya süt/laktoz alerjili hastada süt/yoğurt değişimini 0 yapıp bitkisel/kurubaklagil/tofu alternatiflerine dağıt.
