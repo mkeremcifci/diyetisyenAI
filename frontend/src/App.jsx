@@ -759,6 +759,9 @@ export default function App() {
                       <tbody>
                         <tr><td>Süt / Yoğurt</td><td className="num">{plan.degisim_listesi.sut_yogurt}</td></tr>
                         <tr><td>Et / Yumurta / Peynir</td><td className="num">{plan.degisim_listesi.et_yumurta_peynir}</td></tr>
+                        {plan.degisim_listesi.bitkisel_protein > 0 && (
+                          <tr><td>Bitkisel Protein (Kurubaklagil / Tofu)</td><td className="num">{plan.degisim_listesi.bitkisel_protein}</td></tr>
+                        )}
                         <tr><td>Ekmek / Tahıl / Kurubaklagil (EYG)</td><td className="num">{plan.degisim_listesi.ekmek_tahil_eyg}</td></tr>
                         <tr><td>Sebze</td><td className="num">{plan.degisim_listesi.sebze}</td></tr>
                         <tr><td>Meyve</td><td className="num">{plan.degisim_listesi.meyve}</td></tr>
@@ -769,6 +772,11 @@ export default function App() {
                         </tr>
                       </tbody>
                     </table>
+                    {plan.degisim_listesi.degisim_notu && (
+                      <div className="info-box" style={{ marginTop: "10px" }}>
+                        {plan.degisim_listesi.degisim_notu}
+                      </div>
+                    )}
                     <div className="water-banner">
                       💧 Günlük Su Hedefi: <strong>{plan.enerji_ve_makrolar.gunluk_su_ml} ml</strong>
                       {plan.enerji_ve_makrolar.duzeltilmis_kilo_kg && (

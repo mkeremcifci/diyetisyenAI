@@ -509,11 +509,21 @@ def generate_homework_report_md(plan: dict) -> str:
             "| :--- | :---: |",
             f"| Süt / Yoğurt | {d['sut_yogurt']} |",
             f"| Et / Yumurta / Peynir | {d['et_yumurta_peynir']} |",
+            *(
+                [f"| Bitkisel Protein (Kurubaklagil / Tofu) | {d['bitkisel_protein']} |"]
+                if d.get("bitkisel_protein", 0) > 0
+                else []
+            ),
             f"| Ekmek / Tahıl / Kurubaklagil (EYG) | {d['ekmek_tahil_eyg']} |",
             f"| Sebze | {d['sebze']} |",
             f"| Meyve | {d['meyve']} |",
             f"| Yağ | {d['yag']} |",
             f"| **Değişim Toplam** | **{d['degisim_toplam_kcal']} kcal** |",
+            *(
+                ["", f"> *Değişim Notu:* {d['degisim_notu']}"]
+                if d.get("degisim_notu")
+                else []
+            ),
             "",
             "## 4. Kan Değerleri & Tıbbi Beslenme Kuralları",
         ]

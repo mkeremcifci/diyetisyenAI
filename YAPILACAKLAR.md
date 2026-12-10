@@ -20,7 +20,7 @@ Bu dosya, projenin detaylı incelemesi sonucunda tespit edilen eksikler, hatalar
   - Üst bardaki sabit `"● Model Aktif · %98.8"` etiketini `/api/metrics` endpoint'inden dinamik çek.
 - [x] **Benzer Klinik Vaka (RAG) sorgusundaki sahte hastalık eklemeyi düzelt** (`src/ai/predictor.py`)
   - `retrieve_similar_cases` içindeki `"diabetes hypertension obesity anemia cholesterol" if patient.kan_degerleri.hba1c else ""` satırını kaldır; yalnızca hastada gerçekten yüksek/tanılı olan durumları sorguya ekle.
-- [ ] **Değişim Listesini vegan/vejetaryen ve alerjilere uyumlu hale getir** (`src/rules/calculator.py`)
+- [x] **Değişim Listesini vegan/vejetaryen ve alerjilere uyumlu hale getir** (`src/rules/calculator.py`)
   - `sut = 2` ve `et = max(2, ...)` sabitlerini kaldır; vegan veya süt/laktoz alerjili hastada süt/yoğurt değişimini 0 yapıp bitkisel/kurubaklagil/tofu alternatiflerine dağıt.
   - Değişim toplam kalorisi ile hedef kalori arasındaki sapmayı minimize et.
 - [ ] **Tarif besin değeri ve sodyum hesaplarını şeffaflaştır** (`src/preprocessing/enrich_recipes.py`, `src/ai/meal_optimizer.py`)
@@ -44,7 +44,7 @@ Bu dosya, projenin detaylı incelemesi sonucunda tespit edilen eksikler, hatalar
   - Kullanılmayan `yan_sut_ad` laktozsuz yoğurt ölü kodunu temizle veya doğru şekilde bağla.
 - [ ] **Eksik hastalık kurallarını tamamla** (`src/rules/clinical_rules.py`)
   - Arayüzde seçilebilen `"Obezite"` ve `"Kalp-Damar Hastalığı"` için `clinical_rules.py` içinde klinik kurallar, kısıtlar (doymuş yağ, sodyum, lif vb.) ve bulgular ekle.
-- [ ] **Diyabet + Böbrek hastalığı makro çakışmasını çöz** (`src/rules/calculator.py`)
+- [x] **Diyabet + Böbrek hastalığı makro çakışmasını çöz** (`src/rules/calculator.py`)
   - Hem Diyabet hem Böbrek hastası olan bir vakada Böbrek bloğunun `cho_pct = 55` yaparak Diyabetin `cho_pct = 45` kuralını ezmesini engelle (iki hastalık birlikteyken dengeli/kontrollü CHO + kontrollü protein formülü uygula).
 - [ ] **Hipertansiyon + Hiponatremi çakışmasını netleştir** (`src/rules/clinical_rules.py`)
   - Hiponatremi mevcutken sodyum kısıtlaması çelişkisini klinik uyarı ve kısıt seviyesinde tutarlı hale getir.
