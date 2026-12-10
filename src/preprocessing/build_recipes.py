@@ -6,12 +6,13 @@ from src.preprocessing.text_utils import tr_lower, normalize_search_text, clean_
 # Turkish ingredient keyword sets for clinical & allergen tagging
 TAG_KEYWORDS = {
     "has_gluten": [
-        "un", "bugday", "makarna", "ekmek", "bulgur", "irmik", "galeta", "yufka",
-        "sehriye", "eriste", "kuskus", "arpa", "biskuvi", "milfoy", "lavas", "pide",
+        "un", "bugday", "cavdar", "makarna", "ekmek", "bulgur", "irmik", "galeta", "yufka",
+        "sehriye", "eriste", "kuskus", "arpa", "yulaf", "tarhana", "soya sosu",
+        "biskuvi", "milfoy", "lavas", "pide",
     ],
     "has_dairy": [
         "sut", "yogurt", "peynir", "tereyag", "krema", "kaymak", "kefir", "ayran",
-        "lor", "kasar", "labne", "parmesan", "mozzarella", "labne", "tulum", "beyaz peynir",
+        "lor", "kasar", "labne", "parmesan", "mozzarella", "tulum", "beyaz peynir",
     ],
     "has_nuts": [
         "ceviz", "findik", "badem", "fistik", "kaju", "susam", "tahin", "antep fistigi", "yer fistigi",
@@ -34,8 +35,10 @@ TAG_KEYWORDS = {
         "marul", "bruksel lahanasi", "semizotu", "lahana", "taze sogan",
     ],
     "high_potassium_risk": [
-        "patates", "muz", "avokado", "domates salcasi", "kuru fasulye", "mercimek",
-        "nohut", "ispanak", "kuru kayisi", "kuru incir", "hurma", "bal kabagi",
+        "patates", "muz", "avokado", "domates salcasi", "biber salcasi", "salca",
+        "kuru fasulye", "mercimek", "nohut", "borulce", "barbunya",
+        "ispanak", "pazi", "kuru kayisi", "kuru incir", "kuru uzum", "kuru erik",
+        "hurma", "bal kabagi", "kivi",
     ],
     "high_purine_risk": [
         "ciger", "sakatat", "hamsi", "sardalya", "uskumru", "kirmizi et", "kiyma",
@@ -43,9 +46,16 @@ TAG_KEYWORDS = {
     ],
 }
 
+GLUTEN_FREE_PHRASES = (
+    "glutensiz", "misir unu", "pirinc unu", "karabugday", "nohut unu",
+    "badem unu", "hindistan cevizi unu", "patates unu", "kestane unu",
+)
 
-def _match_tag(ingredient_norm_list: list[str], keywords: list[str]) -> bool:
+
+def _match_tag(ingredient_norm_list: list[str], keywords: list[str], tag: str = "") -> bool:
     for ing in ingredient_norm_list:
+        if tag == "has_gluten" and any(gf in ing for gf in GLUTEN_FREE_PHRASES):
+            continue
         tokens = set(ing.split())
         for kw in keywords:
             if " " in kw:
@@ -121,7 +131,7 @@ def build_recipes() -> pd.DataFrame:
         }
 
         for tag, keywords in TAG_KEYWORDS.items():
-            rec[tag] = _match_tag(ing_norms, keywords)
+            rec[tag] = _match_tag(ing_norms, keywords, tag=tag)
 
         rec["is_vegetarian"] = not (rec["has_meat_poultry"] or rec["has_seafood"])
         rec["is_vegan"] = rec["is_vegetarian"] and not (rec["has_dairy"] or rec["has_egg"])

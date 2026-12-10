@@ -48,7 +48,7 @@ Bu dosya, projenin detaylı incelemesi sonucunda tespit edilen eksikler, hatalar
   - Hem Diyabet hem Böbrek hastası olan bir vakada Böbrek bloğunun `cho_pct = 55` yaparak Diyabetin `cho_pct = 45` kuralını ezmesini engelle (iki hastalık birlikteyken dengeli/kontrollü CHO + kontrollü protein formülü uygula).
 - [x] **Hipertansiyon + Hiponatremi çakışmasını netleştir** (`src/rules/clinical_rules.py`)
   - Hiponatremi mevcutken sodyum kısıtlaması çelişkisini klinik uyarı ve kısıt seviyesinde tutarlı hale getir.
-- [ ] **Veritabanı malzeme etiket listelerini genişlet ve yeniden üret** (`src/preprocessing/build_recipes.py`)
+- [x] **Veritabanı malzeme etiket listelerini genişlet ve yeniden üret** (`src/preprocessing/build_recipes.py`)
   - `high_potassium_risk` listesine `borulce`, `barbunya`, `domates`, `salca`, `pazi`, `kabak` vb. eksik yüksek potasyumlu besinleri ekle.
   - `has_gluten` listesine `cavdar`, `tarhana`, `soya sosu`, `yulaf` (çölyak kontaminasyon riski) ekle; glütensiz unlar (`misir unu`, `pirinc unu`, `karabugday unu`) için yanlış pozitif kontrolü yap.
   - Değişiklik sonrası `build_recipes.py`, `enrich_recipes.py` ve veritabanı güncellemesini çalıştır.
