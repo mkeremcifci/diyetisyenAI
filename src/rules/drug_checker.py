@@ -165,6 +165,12 @@ CLINICAL_DRUG_MICRONUTRIENT_NOTES = {
     "atorvastatin": "Statin kullanımı CoQ10 düzeyini düşürebilir; greyfurt/greyfurt suyu kesinlikle tüketilmemelidir.",
     "rosuvastatin": "Statin kullanımı CoQ10 düzeyini düşürebilir; alkol sınırlandırılmalıdır.",
     "warfarin": "Günlük K vitamini alımı aniden artırılıp azaltılmamalı, sabit düzeyde tutulmalıdır (INR dengesi için).",
+    "losartan": "ARB grubu tansiyon ilacı serum potasyumunu yükseltebilir; potasyumlu tuzlardan ve aşırı potasyum takviyesinden kaçınılmalıdır.",
+    "valsartan": "ARB grubu tansiyon ilacı serum potasyumunu yükseltebilir; potasyumlu tuzlardan ve aşırı potasyum takviyesinden kaçınılmalıdır.",
+    "candesartan": "ARB grubu tansiyon ilacı serum potasyumunu yükseltebilir; potasyumlu tuzlardan ve aşırı potasyum takviyesinden kaçınılmalıdır.",
+    "irbesartan": "ARB grubu tansiyon ilacı serum potasyumunu yükseltebilir; potasyumlu tuzlardan ve aşırı potasyum takviyesinden kaçınılmalıdır.",
+    "telmisartan": "ARB grubu tansiyon ilacı serum potasyumunu yükseltebilir; potasyumlu tuzlardan ve aşırı potasyum takviyesinden kaçınılmalıdır.",
+    "olmesartan": "ARB grubu tansiyon ilacı serum potasyumunu yükseltebilir; potasyumlu tuzlardan ve aşırı potasyum takviyesinden kaçınılmalıdır.",
 }
 
 
@@ -189,12 +195,18 @@ def check_drug_interactions(medications: list[str], constraints: FilterConstrain
                 (mapped_name,),
             ).fetchone()
 
-            # 2) Kısmi eşleşme (başlangıç veya içerik)
-            if not row:
+            # 2) Kısmi eşleşme (yanlış eşleşmeyi önlemek için en az 4 karakter ve önce başlangıç eşleşmesi)
+            if not row and len(mapped_name) >= 4:
                 row = cur.execute(
                     "SELECT drug_name, tags, tr_warnings_json, interactions_json "
                     "FROM drug_food_interactions WHERE drug_name_norm LIKE ? LIMIT 1",
-                    (f"%{mapped_name}%",),
+                    (f"{mapped_name}%",),
+                ).fetchone()
+            if not row and len(mapped_name) >= 4:
+                row = cur.execute(
+                    "SELECT drug_name, tags, tr_warnings_json, interactions_json "
+                    "FROM drug_food_interactions WHERE drug_name_norm LIKE ? LIMIT 1",
+                    (f"% {mapped_name}%",),
                 ).fetchone()
 
             if not row:

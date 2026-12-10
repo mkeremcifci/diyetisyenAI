@@ -436,7 +436,7 @@ class DietAI:
         return grouped
 
     def build_full_plan(self, patient: PatientProfile) -> dict:
-        assessment = analyze_patient(patient, recipes_per_category=10).to_dict()
+        assessment = analyze_patient(patient, include_recipes=False).to_dict()
         ml_insights = self.predict_ml_insights(
             patient, assessment["enerji_ve_makrolar"], assessment["kisitlar"]
         )
@@ -600,6 +600,12 @@ def generate_homework_report_md(plan: dict) -> str:
                 "",
             ]
         )
+
+    similar_cases = plan.get("benzer_klinik_vakalar") or []
+    if similar_cases:
+        lines.extend(["", "## 8. Benzer Klinik Vakalar (Referans RAG)"])
+        for sc in similar_cases:
+            lines.append(f"- **{sc['vaka_dosyasi']}** *(Benzerlik: {sc['benzerlik']})*: {sc['ozet']}")
 
     lines.append("---")
     lines.append("*Not: Beslenme Bakım Süreci (ADIME) ve diyetisyenlik eğitimi desteği için üretilmiştir.*")

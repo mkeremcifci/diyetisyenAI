@@ -781,6 +781,21 @@ export default function App() {
                         </div>
                       ))
                     )}
+
+                    {plan.benzer_klinik_vakalar?.length > 0 && (
+                      <>
+                        <h3 className="panel-subhead">Benzer Klinik Vakalar (RAG Referans)</h3>
+                        {plan.benzer_klinik_vakalar.map((sc, i) => (
+                          <div className="info-box" key={i}>
+                            <div className="box-title">
+                              <strong>{sc.vaka_dosyasi}</strong>
+                              <span className="muted">Benzerlik: {Math.round(sc.benzerlik * 100)}%</span>
+                            </div>
+                            <p>{sc.ozet}</p>
+                          </div>
+                        ))}
+                      </>
+                    )}
                   </div>
                 </div>
               )}

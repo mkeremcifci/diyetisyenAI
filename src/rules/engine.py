@@ -7,13 +7,21 @@ from src.rules.drug_checker import check_drug_interactions
 from src.rules.recipe_filter import filter_safe_recipes
 
 
-def analyze_patient(patient: PatientProfile, recipes_per_category: int = 8) -> ClinicalAssessment:
+def analyze_patient(
+    patient: PatientProfile,
+    recipes_per_category: int = 8,
+    include_recipes: bool = True,
+) -> ClinicalAssessment:
     constraints = FilterConstraints()
 
     enerji_ve_makrolar, degisim_listesi = calculate_energy_and_macros(patient)
     klinik_bulgular = evaluate_clinical_rules(patient, constraints)
     ilac_etkilesimleri = check_drug_interactions(patient.ilaclar, constraints)
-    uygun_tarif_havuzu = filter_safe_recipes(patient, constraints, per_category_limit=recipes_per_category)
+    uygun_tarif_havuzu = (
+        filter_safe_recipes(patient, constraints, per_category_limit=recipes_per_category)
+        if include_recipes
+        else {}
+    )
 
     hasta_ozeti = {
         "ad_soyad": patient.ad_soyad,

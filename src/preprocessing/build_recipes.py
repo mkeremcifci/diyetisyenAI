@@ -8,7 +8,7 @@ TAG_KEYWORDS = {
     "has_gluten": [
         "un", "bugday", "cavdar", "makarna", "ekmek", "bulgur", "irmik", "galeta", "yufka",
         "sehriye", "eriste", "kuskus", "arpa", "yulaf", "tarhana", "soya sosu",
-        "biskuvi", "milfoy", "lavas", "pide",
+        "biskuvi", "milfoy", "lavas", "pide", "hamur", "manti", "borek",
     ],
     "has_dairy": [
         "sut", "yogurt", "peynir", "tereyag", "krema", "kaymak", "kefir", "ayran",
@@ -131,7 +131,8 @@ def build_recipes() -> pd.DataFrame:
         }
 
         for tag, keywords in TAG_KEYWORDS.items():
-            rec[tag] = _match_tag(ing_norms, keywords, tag=tag)
+            haystack = ing_norms + ([title_norm] if tag == "has_gluten" else [])
+            rec[tag] = _match_tag(haystack, keywords, tag=tag)
 
         rec["is_vegetarian"] = not (rec["has_meat_poultry"] or rec["has_seafood"])
         rec["is_vegan"] = rec["is_vegetarian"] and not (rec["has_dairy"] or rec["has_egg"])

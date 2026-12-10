@@ -73,14 +73,14 @@ Bu dosya, projenin detaylı incelemesi sonucunda tespit edilen eksikler, hatalar
 
 ## 4. Performans, Mimari ve İyileştirmeler (Orta-Düşük Öncelik)
 
-- [ ] **Gereksiz çift SQLite tarif sorgusunu kaldır** (`src/ai/predictor.py`, `src/rules/engine.py`)
+- [x] **Gereksiz çift SQLite tarif sorgusunu kaldır** (`src/ai/predictor.py`, `src/rules/engine.py`)
   - `build_full_plan` içinde `analyze_patient` çağrılırken kullanılmayan `filter_safe_recipes` sorgusunu atla (parametreyle kapatılabilir yap), yalnızca `rank_safe_recipes_ml` çalışsın.
-- [ ] **İlaç eşleştirme ve ARB grubu notlarını güçlendir** (`src/rules/drug_checker.py`)
+- [x] **İlaç eşleştirme ve ARB grubu notlarını güçlendir** (`src/rules/drug_checker.py`)
   - Kısmi `LIKE '%...%'` eşleşmesinde minimum uzunluk (örn. ≥ 4 karakter) ve kelime sınırı kontrolü ekleyerek yanlış ilaç eşleşmesini önle.
   - `CLINICAL_DRUG_MICRONUTRIENT_NOTES` içine ARB grubu ilaçları (`losartan`, `valsartan`, `candesartan`, `irbesartan`, `telmisartan`, `olmesartan`) için potasyum uyarısı ekle.
-- [ ] **CORS yapılandırmasını düzelt** (`api/main.py`)
+- [x] **CORS yapılandırmasını düzelt** (`api/main.py`)
   - `allow_origins=["*"]` ile birlikte `allow_credentials=False` yap (veya canlı ortamda belirli origin listesi tanımla).
-- [ ] **API'den dönen ama arayüzde kullanılmayan alanları değerlendir** (`frontend/src/App.jsx`, `src/ai/predictor.py`)
+- [x] **API'den dönen ama arayüzde kullanılmayan alanları değerlendir** (`frontend/src/App.jsx`, `src/ai/predictor.py`)
   - `benzer_klinik_vakalar` (RAG) ve `ml_onerilen_tarifler` alanlarını ya arayüzde/raporda anlamlı şekilde göster ya da gereksiz hesaplama maliyetini azaltmak için kaldır.
-- [ ] **Otomatik test kapsamını genişlet** (`src/ai/evaluate.py` veya yeni test dosyası)
+- [x] **Otomatik test kapsamını genişlet** (`src/ai/evaluate.py` veya yeni test dosyası)
   - Boş kan değerleri, tüm alerjiler (özellikle Balık, Gluten, Kuruyemiş, Laktoz), vegan/vejetaryen, sevmediği yemekler ve çoklu hastalık kombinasyonları için regresyon testleri ekle.

@@ -106,7 +106,71 @@ def evaluate_all() -> None:
         print(f"   Örnek Pazartesi Öğle : {menu[0]['ogle']}")
         print(f"   Örnek Pazartesi Akşam: {menu[0]['aksam']}\n")
 
-    print(f"=== GENEL ORTALAMA KLİNİK KALİTE PUANI: {sum(total_scores)/len(total_scores):.1f} / 100 ===")
+    print(f"=== GENEL ORTALAMA KLİNİK KALİTE PUANI: {sum(total_scores)/len(total_scores):.1f} / 100 ===\n")
+    run_regression_checks(ai)
+
+
+def run_regression_checks(ai: DietAI) -> None:
+    """Eksik veri, alerji sızıntısı, çakışan hastalık ve ilaç güvenliği regresyon testleri."""
+    print("=== KLİNİK GÜVENLİK & REGRESYON TESTLERİ ===")
+
+    # 1. Boş kan değeri + aktif hasta: None yok, sahte "yetersiz aktivite" yok
+    p1 = PatientProfile(
+        ad_soyad="Regresyon 1", yas=42, cinsiyet="erkek", boy_cm=175, kilo_kg=86,
+        aktivite_duzeyi="cok_aktif", hedef="kilo_verme",
+        hastaliklar=["Tip 2 Diyabet", "Hipertansiyon", "Kalp-Damar Hastalığı", "Obezite"],
+    )
+    r1 = ai.build_full_plan(p1)
+    for b in r1["klinik_bulgular"]:
+        assert "None" not in b["bulgu"], f"None bulundu: {b}"
+    for pes in r1["pes_tanilari"]:
+        assert "None" not in pes and "yetersiz fiziksel aktivite" not in pes, pes
+    assert r1["ml_tahmini"]["guven_notu"] is not None
+
+    # 2. Balık alerjisi: exclude_seafood=True ve menüde balık yok
+    p2 = PatientProfile(
+        ad_soyad="Regresyon 2", yas=35, cinsiyet="kadin", boy_cm=165, kilo_kg=62,
+        alerjiler=["Balık / Deniz Ürünleri"],
+    )
+    r2 = ai.build_full_plan(p2)
+    assert r2["kisitlar"]["exclude_seafood"] is True
+    for g in r2["haftalik_menu"]:
+        txt = normalize_search_text(f"{g['kahvalti']} {g['ogle']} {g['aksam']}")
+        for w in ("balik", "somon", "hamsi", "levrek", "cupra"):
+            assert w not in txt, f"Balık sızıntısı: {w}"
+
+    # 3. Çoklu kısıtlı vegan (Gluten + Laktoz + Kuruyemiş + Yumurta + Balık + K+ + INR)
+    p3 = PatientProfile(
+        ad_soyad="Regresyon 3", yas=40, cinsiyet="kadin", boy_cm=165, kilo_kg=65,
+        diyet_tercihi="vegan",
+        alerjiler=["Gluten", "Laktoz / Süt Ürünleri", "Kuruyemiş / Fıstık", "Yumurta", "Balık / Deniz Ürünleri"],
+        hastaliklar=["Kronik Böbrek Hastalığı", "Tip 2 Diyabet"],
+        kan_degerleri=BloodValues(potasyum=5.5, pt_inr=2.4),
+        sevmedigi_yemekler=["domates", "elma"],
+    )
+    r3 = ai.build_full_plan(p3)
+    assert r3["degisim_listesi"]["sut_yogurt"] == 0 and r3["degisim_listesi"]["et_yumurta_peynir"] == 0
+    assert r3["enerji_ve_makrolar"]["makrolar"]["karbonhidrat_yuzde"] == 48
+    for g in r3["haftalik_menu"]:
+        bf_sn = normalize_search_text(f"{g['kahvalti']} {g['kusluk_ara_ogun']}")
+        for bad in ("badem", "yulaf", "yumurta", "peynir", "tost", "ceviz", "fistik", "elma", "domates", "yogurt"):
+            assert bad not in bf_sn, f"Çoklu kısıt sızıntısı: {bad} in {bf_sn}"
+
+    # 4. Normal HbA1c RAG sahte vaka üretmemeli + ARB ilaç potasyum notu + su notu kaybolmamalı
+    p4 = PatientProfile(
+        ad_soyad="Regresyon 4", yas=50, cinsiyet="kadin", boy_cm=165, kilo_kg=65,
+        ilaclar=["Cozaar"],
+        kan_degerleri=BloodValues(hba1c=5.1, hdl=42, sodyum=132),
+    )
+    r4 = ai.build_full_plan(p4)
+    assert r4["kisitlar"]["max_sodium_mg"] is None
+    assert any("ARB" in u for ilac in r4["ilac_etkilesimleri"] for u in ilac["turkce_uyarilar"])
+    assert "ml su" in r4["haftalik_menu"][0]["ilac_ve_su_notu"]
+    assert ai.retrieve_similar_cases(
+        PatientProfile(ad_soyad="OnlyNormalHbA1c", yas=30, cinsiyet="kadin", boy_cm=165, kilo_kg=60, kan_degerleri=BloodValues(hba1c=5.1))
+    ) == []
+
+    print("✅ Tüm 4 regresyon güvenlik grubu başarıyla geçti!")
 
 
 if __name__ == "__main__":
