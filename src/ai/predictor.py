@@ -24,17 +24,32 @@ DIET_LABEL_TR = {
 }
 
 
-def _map_disease_to_en(hastaliklar: list[str]) -> str:
-    joined = normalize_search_text(" ".join(hastaliklar))
-    if "diyabet" in joined:
-        return "Diabetes"
-    if "hipertansiyon" in joined or "tansiyon" in joined:
-        return "Hypertension"
-    if "kalp" in joined or "kolesterol" in joined:
-        return "Heart Disease"
-    if "obez" in joined:
-        return "Obesity"
-    return "None"
+def _map_disease_to_en(hastaliklar: list[str]) -> tuple[str, list[str]]:
+    """ML modelinin tanıdığı kronik hastalığı eşler; model kapsamı dışındaki hastalıkları ayrıca döndürür."""
+    matched: list[str] = []
+    unmapped: list[str] = []
+
+    for h in hastaliklar:
+        n = normalize_search_text(h)
+        if not n:
+            continue
+        if "diyabet" in n or "insulin" in n:
+            if "Diabetes" not in matched:
+                matched.append("Diabetes")
+        elif "hipertansiyon" in n or "tansiyon" in n:
+            if "Hypertension" not in matched:
+                matched.append("Hypertension")
+        elif "kalp" in n or "kolesterol" in n or "hiperlipidemi" in n:
+            if "Heart Disease" not in matched:
+                matched.append("Heart Disease")
+        elif "obez" in n:
+            if "Obesity" not in matched:
+                matched.append("Obesity")
+        else:
+            unmapped.append(h)
+
+    primary = matched[0] if matched else "None"
+    return primary, unmapped
 
 
 def _map_allergy_to_en(alerjiler: list[str]) -> str:
@@ -48,6 +63,17 @@ def _map_allergy_to_en(alerjiler: list[str]) -> str:
     return "None"
 
 
+def _map_food_aversion_to_en(sevmedigi_yemekler: list[str]) -> str:
+    joined = normalize_search_text(" ".join(sevmedigi_yemekler))
+    if any(k in joined for k in ("acili", "aci", "baharat", "pul biber")):
+        return "Spicy"
+    if any(k in joined for k in ("tatli", "seker", "serbet")):
+        return "Sweet"
+    if any(k in joined for k in ("tuzlu", "tursu", "salamura")):
+        return "Salty"
+    return "None"
+
+
 class DietAI:
     def __init__(self, models_dir: Path = MODELS_DIR) -> None:
         self.clf_bundle = joblib.load(models_dir / "diet_classifier.joblib")
@@ -57,15 +83,65 @@ class DietAI:
         self.case_bundle = joblib.load(models_dir / "case_retriever.joblib")
         self.case_matrix = sparse.load_npz(models_dir / "case_tfidf_matrix.npz")
 
-    def _build_patient_features(self, patient: PatientProfile, bmi: float) -> pd.DataFrame:
+    def _build_patient_features(self, patient: PatientProfile, bmi: float) -> tuple[pd.DataFrame, dict]:
         bv = patient.kan_degerleri
+        diseases_norm = normalize_search_text(" ".join(patient.hastaliklar))
         gender_en = "Male" if normalize_search_text(patient.cinsiyet) in ("erkek", "e", "male", "m") else "Female"
-        bp_sis = bv.tansiyon_sistolik if bv.tansiyon_sistolik is not None else 120.0
-        chol = bv.total_kolesterol if bv.total_kolesterol is not None else 185.0
-        gluc = bv.aclik_glukoz if bv.aclik_glukoz is not None else 95.0
-        metabolic_risk = int(bmi >= 30) + int(gluc >= 126) + int(bp_sis >= 140) + int(chol >= 200)
 
-        return pd.DataFrame(
+        missing_biochem: list[str] = []
+        derived_notes: list[str] = []
+
+        # Tansiyon sistolik
+        if bv.tansiyon_sistolik is not None:
+            bp_sis = float(bv.tansiyon_sistolik)
+        else:
+            bp_sis = 120.0
+            missing_biochem.append("Tansiyon (Sistolik)")
+
+        # Total kolesterol (yoksa LDL'den Friedewald yaklaşımı, o da yoksa referans)
+        if bv.total_kolesterol is not None:
+            chol = float(bv.total_kolesterol)
+        elif bv.ldl is not None:
+            hdl_est = float(bv.hdl) if bv.hdl is not None else 50.0
+            tg_part = min(float(bv.trigliserid), 400.0) / 5.0 if bv.trigliserid is not None else 25.0
+            chol = round(float(bv.ldl) + hdl_est + tg_part, 1)
+            derived_notes.append(f"Total Kolesterol girilmediği için LDL'den yaklaşık değer (~{chol} mg/dL) türetildi")
+        else:
+            chol = 185.0
+            missing_biochem.append("Total Kolesterol")
+
+        # Açlık glukoz (yoksa HbA1c'den ADA eAG yaklaşımı, o da yoksa referans)
+        if bv.aclik_glukoz is not None:
+            gluc = float(bv.aclik_glukoz)
+        elif bv.hba1c is not None:
+            gluc = round(max(70.0, 28.7 * float(bv.hba1c) - 46.7), 1)
+            derived_notes.append(f"Açlık Glukoz girilmediği için HbA1c'den ortalama glukoz (~{gluc} mg/dL) türetildi")
+        else:
+            gluc = 95.0
+            missing_biochem.append("Açlık Glukoz")
+
+        # Metabolik risk sayacı: ölçüm varsa ölçümden, yoksa tanı/diğer ölçümlerden beslenir
+        has_gluc_risk = (
+            gluc >= 126
+            or (bv.hba1c is not None and bv.hba1c >= 6.5)
+            or "diyabet" in diseases_norm
+        )
+        has_bp_risk = (
+            bp_sis >= 140
+            or (bv.tansiyon_diyastolik is not None and bv.tansiyon_diyastolik >= 90)
+            or "hipertansiyon" in diseases_norm
+        )
+        has_chol_risk = (
+            chol >= 200
+            or (bv.ldl is not None and bv.ldl >= 160)
+            or "kolesterol" in diseases_norm
+            or "hiperlipidemi" in diseases_norm
+        )
+        metabolic_risk = int(bmi >= 30) + int(has_gluc_risk) + int(has_bp_risk) + int(has_chol_risk)
+
+        primary_disease, unmapped_diseases = _map_disease_to_en(patient.hastaliklar)
+
+        df = pd.DataFrame(
             [
                 {
                     "age": patient.yas,
@@ -78,15 +154,21 @@ class DietAI:
                     "bmi_x_glucose": bmi * gluc / 100.0,
                     "metabolic_risk_count": metabolic_risk,
                     "gender": gender_en,
-                    "chronic_disease": _map_disease_to_en(patient.hastaliklar),
+                    "chronic_disease": primary_disease,
                     "allergies": _map_allergy_to_en(patient.alerjiler),
-                    "food_aversions": "None",
+                    "food_aversions": _map_food_aversion_to_en(patient.sevmedigi_yemekler),
                 }
             ]
         )
+        meta = {
+            "missing_biochem": missing_biochem,
+            "derived_notes": derived_notes,
+            "unmapped_diseases": unmapped_diseases,
+        }
+        return df, meta
 
     def predict_ml_insights(self, patient: PatientProfile, enerji_ozet: dict) -> dict:
-        row_df = self._build_patient_features(patient, enerji_ozet["bki"])
+        row_df, meta = self._build_patient_features(patient, enerji_ozet["bki"])
 
         clf = self.clf_bundle["pipeline"]
         clf_cols = self.clf_bundle["num_cols"] + self.clf_bundle["cat_cols"]
@@ -94,6 +176,22 @@ class DietAI:
         classes = self.clf_bundle["classes"]
         ranked_classes = sorted(zip(classes, probs), key=lambda x: -x[1])
         best_label, best_prob = ranked_classes[0]
+
+        # Eksik biyokimya veya model kapsamı dışı hastalık varsa şeffaf güven notu oluştur
+        note_parts: list[str] = []
+        if meta["missing_biochem"]:
+            note_parts.append(
+                f"Eksik biyokimya ({', '.join(meta['missing_biochem'])}) nedeniyle ML strateji tahmini "
+                "referans değerlerle sınırlı güvenle üretilmiştir."
+            )
+        if meta["derived_notes"]:
+            note_parts.append("; ".join(meta["derived_notes"]) + ".")
+        if meta["unmapped_diseases"]:
+            note_parts.append(
+                f"ML sınıflandırıcı şu hastalıkları doğrudan modellemez ({', '.join(meta['unmapped_diseases'])}); "
+                "bu durumlar için klinik kural motoru önceliklidir."
+            )
+        guven_notu = " ".join(note_parts) if note_parts else None
 
         # Model 2: Klinik DASH Kısıt Tahmincisi (10.000 profil üzerinden)
         makro = enerji_ozet["makrolar"]
@@ -119,6 +217,9 @@ class DietAI:
             "kullanilan_model": self.clf_bundle.get("model_name", "RandomForest"),
             "onerilen_diyet_stratejisi": DIET_LABEL_TR.get(best_label, best_label),
             "guven_skoru": round(float(best_prob) * 100, 1),
+            "eksik_biyokimya": meta["missing_biochem"],
+            "ml_kapsam_disi_hastaliklar": meta["unmapped_diseases"],
+            "guven_notu": guven_notu,
             "olasilik_dagilimi": [
                 {"strateji": DIET_LABEL_TR.get(c, c), "olasilik_yuzde": round(float(p) * 100, 1)}
                 for c, p in ranked_classes[:3]
@@ -127,8 +228,9 @@ class DietAI:
         }
 
     def retrieve_similar_cases(self, patient: PatientProfile, top_k: int = 2) -> list[dict]:
+        primary_disease, _ = _map_disease_to_en(patient.hastaliklar)
         query_parts = [
-            _map_disease_to_en(patient.hastaliklar),
+            primary_disease,
             " ".join(patient.hastaliklar),
             " ".join(patient.ilaclar),
             "diabetes hypertension obesity anemia cholesterol" if patient.kan_degerleri.hba1c else "",
@@ -334,6 +436,11 @@ def generate_homework_report_md(plan: dict) -> str:
             f"- **Hedef Günlük Enerji:** **{e['hedef_kalori_kcal']} kcal/gün** | **Su Hedefi:** {e['gunluk_su_ml']} ml",
             f"- **Makro Hedefi:** CHO `{m['karbonhidrat_g']} g (%{m['karbonhidrat_yuzde']})` | PRO `{m['protein_g']} g (%{m['protein_yuzde']})` | YAĞ `{m['yag_g']} g (%{m['yag_yuzde']})`",
             f"- **ML Klinik Strateji ({ml['kullanilan_model']}):** {ml['onerilen_diyet_stratejisi']} *(Güven: %{ml['guven_skoru']})*",
+            *(
+                [f"  - *ML Veri/Kapsam Notu:* {ml['guven_notu']}"]
+                if ml.get("guven_notu")
+                else []
+            ),
             "",
             "| Besin Grubu | Günlük Değişim |",
             "| :--- | :---: |",

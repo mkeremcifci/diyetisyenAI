@@ -11,7 +11,7 @@ Bu dosya, projenin detaylı incelemesi sonucunda tespit edilen eksikler, hatalar
   - `generate_pes_diagnoses` fonksiyonunda ölçüm girilmemişse `"biyokimyasal bulgular (...) ile kanıtlanmıştır (S)"` yerine tıbbi tanı beyanına dayalı doğru PES cümlesi üret.
 - [x] **Aktif hastaya "yetersiz fiziksel aktivite" tanısı koyma hatasını düzelt** (`src/rules/clinical_rules.py`)
   - `generate_pes_diagnoses` içinde BKİ ≥ 25 olan hastada `aktivite_duzeyi` `"aktif"` veya `"cok_aktif"` ise etiyolojide `"yetersiz fiziksel aktiviteye bağlı olarak"` yazma.
-- [ ] **ML Sınıflandırıcıda eksik kan değerlerini sahte normal değerlerle doldurmayı düzelt** (`src/ai/predictor.py`)
+- [x] **ML Sınıflandırıcıda eksik kan değerlerini sahte normal değerlerle doldurmayı düzelt** (`src/ai/predictor.py`)
   - `_build_patient_features` içinde girilmeyen kan değerlerine sabit `120 / 185 / 95` atamak yerine eksik veri durumunu yönet (ör. eksik kan değeri varsa kullanıcıya/rapora *"eksik biyokimya nedeniyle sınırlı güven"* uyarısı ekle veya mevcut LDL/HbA1c/tanı bilgilerini tutarlı şekilde yansıt).
   - `_map_disease_to_en` tek hastalıkla sınırlı kalmasın; çoklu hastalıkları ve Böbrek/Gut/Çölyak/NAFLD/PKOS/Anemi/Hipotiroidi gibi durumları doğru ele al.
   - `food_aversions` alanını sabit `"None"` göndermek yerine hastanın gerçek tercih/kısıtlarıyla besle veya modelden temizle.

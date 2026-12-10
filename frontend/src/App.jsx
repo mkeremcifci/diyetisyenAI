@@ -526,7 +526,10 @@ export default function App() {
                 <div className="kpi-card">
                   <span className="kpi-title">ML Strateji ({plan.ml_tahmini.kullanilan_model})</span>
                   <strong className="kpi-val">{plan.ml_tahmini.onerilen_diyet_stratejisi.split("(")[0].trim()}</strong>
-                  <span className="kpi-sub">Güven Skoru: %{plan.ml_tahmini.guven_skoru}</span>
+                  <span className="kpi-sub">
+                    Güven Skoru: %{plan.ml_tahmini.guven_skoru}
+                    {plan.ml_tahmini.eksik_biyokimya?.length > 0 ? " · Sınırlı veri" : ""}
+                  </span>
                 </div>
               </div>
 
@@ -762,6 +765,12 @@ export default function App() {
 
                   <div className="panel">
                     <h3>ML Diyet Stratejisi Olasılıkları</h3>
+                    {plan.ml_tahmini.guven_notu && (
+                      <div className="warn-box" style={{ marginBottom: "12px" }}>
+                        <strong>⚠️ Model Veri &amp; Kapsam Notu:</strong>
+                        <p>{plan.ml_tahmini.guven_notu}</p>
+                      </div>
+                    )}
                     {plan.ml_tahmini.olasilik_dagilimi.map((o, i) => (
                       <div className="prob-row" key={i}>
                         <div className="prob-label">
