@@ -1,0 +1,59 @@
+{
+  "diet_classifier": {
+    "winner": "RandomForest",
+    "train_rows": 4800,
+    "test_rows": 1200,
+    "benchmark": {
+      "HistGradientBoosting": {
+        "cv5_f1_macro": 0.9546,
+        "test_accuracy": 0.9842,
+        "test_f1_macro": 0.9401
+      },
+      "RandomForest": {
+        "cv5_f1_macro": 0.9581,
+        "test_accuracy": 0.9883,
+        "test_f1_macro": 0.9525
+      },
+      "ExtraTrees": {
+        "cv5_f1_macro": 0.9581,
+        "test_accuracy": 0.9883,
+        "test_f1_macro": 0.9525
+      }
+    },
+    "classes": [
+      "Balanced",
+      "Low_Carb",
+      "Low_Sodium"
+    ]
+  },
+  "dash_constraint_regressor": {
+    "train_rows": 8000,
+    "test_rows": 2000,
+    "targets": {
+      "max_daily_saturated_fat_g": {
+        "mae": 0.0,
+        "r2": 1.0
+      },
+      "min_daily_fiber_g": {
+        "mae": 2.73,
+        "r2": -0.0083
+      },
+      "min_daily_servings_of_vegetables": {
+        "mae": 0.68,
+        "r2": -0.001
+      },
+      "min_daily_servings_of_fruit": {
+        "mae": 0.5,
+        "r2": -0.0116
+      }
+    }
+  },
+  "recipe_recommender": {
+    "num_recipes": 3319,
+    "vocab_size": 5515
+  },
+  "case_retriever": {
+    "num_cases": 150,
+    "vocab_size": 10000
+  }
+}

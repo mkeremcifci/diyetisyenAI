@@ -1,0 +1,415 @@
+import json
+import sqlite3
+from pathlib import Path
+import joblib
+import pandas as pd
+from scipy import sparse
+from sklearn.metrics.pairwise import cosine_similarity
+
+from src.config import BASE_DIR, DB_PATH
+from src.preprocessing.text_utils import normalize_search_text
+from src.rules.clinical_rules import generate_pes_diagnoses
+from src.rules.engine import analyze_patient
+from src.rules.models import PatientProfile, BloodValues, FilterConstraints
+from src.ai.meal_optimizer import optimize_weekly_menu
+
+MODELS_DIR = BASE_DIR / "models"
+
+DIET_LABEL_TR = {
+    "Balanced": "Dengeli Beslenme (Balanced)",
+    "Low_Carb": "Düşük Karbonhidratlı Diyet (Low-Carb)",
+    "Low_Fat": "Düşük Yağlı / Kolesterol Kontrollü Diyet (Low-Fat)",
+    "Low_Sodium": "Düşük Sodyumlu / DASH Diyeti (Low-Sodium)",
+    "High_Protein": "Yüksek Proteinli Diyet (High-Protein)",
+}
+
+
+def _map_disease_to_en(hastaliklar: list[str]) -> str:
+    joined = normalize_search_text(" ".join(hastaliklar))
+    if "diyabet" in joined:
+        return "Diabetes"
+    if "hipertansiyon" in joined or "tansiyon" in joined:
+        return "Hypertension"
+    if "kalp" in joined or "kolesterol" in joined:
+        return "Heart Disease"
+    if "obez" in joined:
+        return "Obesity"
+    return "None"
+
+
+def _map_allergy_to_en(alerjiler: list[str]) -> str:
+    joined = normalize_search_text(" ".join(alerjiler))
+    if "gluten" in joined or "colyak" in joined:
+        return "Gluten Intolerance"
+    if "laktoz" in joined or "sut" in joined:
+        return "Lactose Intolerance"
+    if "kuruyemis" in joined or "fistik" in joined or "ceviz" in joined:
+        return "Nut Allergy"
+    return "None"
+
+
+class DietAI:
+    def __init__(self, models_dir: Path = MODELS_DIR) -> None:
+        self.clf_bundle = joblib.load(models_dir / "diet_classifier.joblib")
+        self.dash_bundle = joblib.load(models_dir / "dash_constraint_regressor.joblib")
+        self.vec_bundle = joblib.load(models_dir / "recipe_vectorizer.joblib")
+        self.tfidf_matrix = sparse.load_npz(models_dir / "recipe_tfidf_matrix.npz")
+        self.case_bundle = joblib.load(models_dir / "case_retriever.joblib")
+        self.case_matrix = sparse.load_npz(models_dir / "case_tfidf_matrix.npz")
+
+    def _build_patient_features(self, patient: PatientProfile, bmi: float) -> pd.DataFrame:
+        bv = patient.kan_degerleri
+        gender_en = "Male" if normalize_search_text(patient.cinsiyet) in ("erkek", "e", "male", "m") else "Female"
+        bp_sis = bv.tansiyon_sistolik if bv.tansiyon_sistolik is not None else 120.0
+        chol = bv.total_kolesterol if bv.total_kolesterol is not None else 185.0
+        gluc = bv.aclik_glukoz if bv.aclik_glukoz is not None else 95.0
+        metabolic_risk = int(bmi >= 30) + int(gluc >= 126) + int(bp_sis >= 140) + int(chol >= 200)
+
+        return pd.DataFrame(
+            [
+                {
+                    "age": patient.yas,
+                    "height_cm": patient.boy_cm,
+                    "weight_kg": patient.kilo_kg,
+                    "bmi": bmi,
+                    "bp_systolic": bp_sis,
+                    "cholesterol_mg_dl": chol,
+                    "glucose_mg_dl": gluc,
+                    "bmi_x_glucose": bmi * gluc / 100.0,
+                    "metabolic_risk_count": metabolic_risk,
+                    "gender": gender_en,
+                    "chronic_disease": _map_disease_to_en(patient.hastaliklar),
+                    "allergies": _map_allergy_to_en(patient.alerjiler),
+                    "food_aversions": "None",
+                }
+            ]
+        )
+
+    def predict_ml_insights(self, patient: PatientProfile, enerji_ozet: dict) -> dict:
+        row_df = self._build_patient_features(patient, enerji_ozet["bki"])
+
+        clf = self.clf_bundle["pipeline"]
+        clf_cols = self.clf_bundle["num_cols"] + self.clf_bundle["cat_cols"]
+        probs = clf.predict_proba(row_df[clf_cols])[0]
+        classes = self.clf_bundle["classes"]
+        ranked_classes = sorted(zip(classes, probs), key=lambda x: -x[1])
+        best_label, best_prob = ranked_classes[0]
+
+        # Model 2: Klinik DASH Kısıt Tahmincisi (10.000 profil üzerinden)
+        makro = enerji_ozet["makrolar"]
+        pref_map = {"normal": "None", "vejetaryen": "Lacto-vegetarian", "vegan": "Vegan"}
+        dash_row = pd.DataFrame(
+            [
+                {
+                    "max_daily_calories_kcal": enerji_ozet["hedef_kalori_kcal"],
+                    "max_daily_percentage_carbohydrates": makro["karbonhidrat_yuzde"],
+                    "max_daily_percentage_fat": makro["yag_yuzde"],
+                    "max_daily_percentage_protein": makro["protein_yuzde"],
+                    "dietary_preference": pref_map.get(normalize_search_text(patient.diyet_tercihi), "None"),
+                }
+            ]
+        )
+        dash_pred = self.dash_bundle["pipeline"].predict(dash_row)[0]
+        dash_targets = {
+            col: round(float(val), 1)
+            for col, val in zip(self.dash_bundle["target_cols"], dash_pred)
+        }
+
+        return {
+            "kullanilan_model": self.clf_bundle.get("model_name", "RandomForest"),
+            "onerilen_diyet_stratejisi": DIET_LABEL_TR.get(best_label, best_label),
+            "guven_skoru": round(float(best_prob) * 100, 1),
+            "olasilik_dagilimi": [
+                {"strateji": DIET_LABEL_TR.get(c, c), "olasilik_yuzde": round(float(p) * 100, 1)}
+                for c, p in ranked_classes[:3]
+            ],
+            "ml_dash_hedefleri": dash_targets,
+        }
+
+    def retrieve_similar_cases(self, patient: PatientProfile, top_k: int = 2) -> list[dict]:
+        query_parts = [
+            _map_disease_to_en(patient.hastaliklar),
+            " ".join(patient.hastaliklar),
+            " ".join(patient.ilaclar),
+            "diabetes hypertension obesity anemia cholesterol" if patient.kan_degerleri.hba1c else "",
+        ]
+        q = " ".join(p for p in query_parts if p and p != "None")
+        if not q.strip():
+            return []
+        q_vec = self.case_bundle["vectorizer"].transform([q])
+        sims = cosine_similarity(q_vec, self.case_matrix).flatten()
+        top_idxs = sims.argsort()[::-1][:top_k]
+
+        out = []
+        for idx in top_idxs:
+            if sims[idx] <= 0.02:
+                continue
+            case = self.case_bundle["cases"][int(idx)]
+            out.append(
+                {
+                    "vaka_dosyasi": case["file_name"],
+                    "benzerlik": round(float(sims[idx]), 3),
+                    "ozet": case["content"][:320].replace("\n", " ") + "...",
+                }
+            )
+        return out
+
+    def rank_safe_recipes_ml(
+        self,
+        patient: PatientProfile,
+        constraints_dict: dict,
+        per_category: int = 24,
+    ) -> dict[str, list[dict]]:
+        c = FilterConstraints(**constraints_dict)
+
+        def _query(strict_mode: bool = True):
+            where = ["1=1"]
+            params = []
+
+            if c.exclude_gluten:
+                where.append("has_gluten = 0")
+            if c.exclude_dairy:
+                where.append("has_dairy = 0")
+            if c.exclude_nuts:
+                where.append("has_nuts = 0")
+            if c.exclude_egg:
+                where.append("has_egg = 0")
+            if c.exclude_added_sugar:
+                where.append("has_added_sugar = 0")
+            if c.exclude_pastry_fried:
+                where.append("is_pastry_or_fried = 0")
+            if c.exclude_high_potassium:
+                where.append("high_potassium_risk = 0")
+            if c.exclude_high_purine:
+                where.append("high_purine_risk = 0")
+            if c.limit_vitamin_k:
+                where.append("high_vitamin_k_risk = 0")
+            if c.vegan_only:
+                where.append("is_vegan = 1")
+            elif c.vegetarian_only:
+                where.append("is_vegetarian = 1")
+
+            if strict_mode:
+                if c.exclude_high_gi:
+                    where.append("high_gi_risk = 0")
+                if c.min_health_score:
+                    where.append("health_score >= ?")
+                    params.append(c.min_health_score)
+                if c.max_portion_sodium_mg:
+                    where.append("est_sodium_mg <= ?")
+                    params.append(c.max_portion_sodium_mg)
+                if c.max_portion_sat_fat_g:
+                    where.append("est_sat_fat_g <= ?")
+                    params.append(c.max_portion_sat_fat_g)
+
+            disliked = [normalize_search_text(x) for x in patient.sevmedigi_yemekler if x and x.strip()]
+            forbidden = list(set(disliked + [normalize_search_text(x) for x in c.forbidden_keywords if x]))
+            for kw in forbidden:
+                if kw:
+                    where.append("search_text NOT LIKE ?")
+                    params.append(f"%{kw}%")
+
+            sql = f"""
+                SELECT recipe_id, title, category, cooking_methods, ingredient_names,
+                       est_kcal, est_protein_g, est_carbs_g, est_fat_g, est_fiber_g,
+                       est_sodium_mg, est_potassium_mg, est_sat_fat_g, health_score
+                FROM turkish_recipes
+                WHERE {' AND '.join(where)}
+            """
+            with sqlite3.connect(DB_PATH) as conn:
+                return conn.execute(sql, params).fetchall()
+
+        rows = _query(strict_mode=True)
+        # Eğer çok fazla kısıt aynı anda çakışıp havuzu daralttıysa kademeli gevşet (alerji/ilaç/sevmediği kesin korunur!)
+        if len(rows) < 25:
+            rows = _query(strict_mode=False)
+
+        liked_str = " ".join(normalize_search_text(x) for x in patient.sevdigi_yemekler if x)
+        healthy_query = f"{liked_str} {liked_str} firin haslama izgara zeytinyagi sebze corba salata"
+        q_vec = self.vec_bundle["vectorizer"].transform([healthy_query])
+        id_to_idx = self.vec_bundle["id_to_idx"]
+
+        valid_rows = [r for r in rows if int(r[0]) in id_to_idx]
+        target_cats = ["kahvaltı", "çorba", "ana yemek", "salata", "atıştırmalık"]
+        grouped: dict[str, list[dict]] = {cat: [] for cat in target_cats}
+        if not valid_rows:
+            return grouped
+
+        idxs = [id_to_idx[int(r[0])] for r in valid_rows]
+        sims = cosine_similarity(q_vec, self.tfidf_matrix[idxs]).flatten()
+
+        for r, sim in zip(valid_rows, sims):
+            (rid, title, cat, methods, ings, kcal, pro, cho, fat, fib, sod, pot, sat, hscore) = r
+            if cat not in grouped:
+                continue
+            combined_score = round(float(sim) * 0.7 + (float(hscore) / 100.0) * 0.3, 4)
+            grouped[cat].append(
+                {
+                    "recipe_id": int(rid),
+                    "tarif_adi": title,
+                    "kategori": cat,
+                    "pisirme_yontemi": methods or "-",
+                    "malzemeler": ings,
+                    "est_kcal": float(kcal or 0),
+                    "est_protein_g": float(pro or 0),
+                    "est_carbs_g": float(cho or 0),
+                    "est_fat_g": float(fat or 0),
+                    "est_fiber_g": float(fib or 0),
+                    "est_sodium_mg": float(sod or 0),
+                    "est_potassium_mg": float(pot or 0),
+                    "est_sat_fat_g": float(sat or 0),
+                    "health_score": float(hscore or 60),
+                    "ml_benzerlik_skoru": combined_score,
+                }
+            )
+
+        for cat in grouped:
+            grouped[cat].sort(key=lambda x: -x["ml_benzerlik_skoru"])
+            grouped[cat] = grouped[cat][:per_category]
+
+        return grouped
+
+    def build_full_plan(self, patient: PatientProfile) -> dict:
+        assessment = analyze_patient(patient, recipes_per_category=10).to_dict()
+        ml_insights = self.predict_ml_insights(patient, assessment["enerji_ve_makrolar"])
+        pes_diagnoses = generate_pes_diagnoses(
+            patient, assessment["enerji_ve_makrolar"], assessment["klinik_bulgular"]
+        )
+        similar_cases = self.retrieve_similar_cases(patient, top_k=2)
+        ranked_recipes = self.rank_safe_recipes_ml(patient, assessment["kisitlar"], per_category=24)
+        weekly_plan, menu_summary = optimize_weekly_menu(
+            assessment["enerji_ve_makrolar"],
+            assessment["kisitlar"],
+            assessment["ilac_etkilesimleri"],
+            ranked_recipes,
+        )
+
+        return {
+            "hasta_ozeti": assessment["hasta_ozeti"],
+            "enerji_ve_makrolar": assessment["enerji_ve_makrolar"],
+            "degisim_listesi": assessment["degisim_listesi"],
+            "pes_tanilari": pes_diagnoses,
+            "ml_tahmini": ml_insights,
+            "benzer_klinik_vakalar": similar_cases,
+            "klinik_bulgular": assessment["klinik_bulgular"],
+            "ilac_etkilesimleri": assessment["ilac_etkilesimleri"],
+            "kisitlar": assessment["kisitlar"],
+            "ml_onerilen_tarifler": {k: v[:5] for k, v in ranked_recipes.items()},
+            "haftalik_menu": weekly_plan,
+            "menu_optimizasyon_ozeti": menu_summary,
+        }
+
+
+def generate_homework_report_md(plan: dict) -> str:
+    h = plan["hasta_ozeti"]
+    e = plan["enerji_ve_makrolar"]
+    m = e["makrolar"]
+    d = plan["degisim_listesi"]
+    ml = plan["ml_tahmini"]
+    opt = plan["menu_optimizasyon_ozeti"]
+
+    lines = [
+        f"# Kişiselleştirilmiş Tıbbi Beslenme Tedavisi Raporu (ADIME) — {h['ad_soyad']}",
+        "",
+        "## 1. Hasta Değerlendirmesi (Assessment)",
+        f"- **Yaş / Cinsiyet:** {h['yas']} yaş / {h['cinsiyet'].capitalize()}",
+        f"- **Boy / Mevcut Ağırlık:** {h['boy_cm']} cm / {h['kilo_kg']} kg",
+        f"- **BKİ (BMI):** {e['bki']} kg/m² (**{e['bki_sinifi']}**)",
+        f"- **İdeal Ağırlık:** {e['ideal_kilo_kg']} kg" + (f" | **Düzeltilmiş Ağırlık:** {e['duzeltilmis_kilo_kg']} kg" if e["duzeltilmis_kilo_kg"] else ""),
+        f"- **Tanılı Hastalıklar:** {', '.join(h['hastaliklar']) or 'Belirtilmedi'}",
+        f"- **Kullandığı İlaçlar:** {', '.join(h['ilaclar']) or 'Yok'}",
+        f"- **Sevdiği / Sevmediği Yemekler:** {', '.join(h['sevdigi_yemekler']) or '-'} / {', '.join(h['sevmedigi_yemekler']) or '-'}",
+        "",
+        "## 2. Beslenme Tanısı — PES Formatı (Diagnosis)",
+    ]
+    for pes in plan.get("pes_tanilari", []):
+        lines.append(f"- {pes}")
+
+    lines.extend(
+        [
+            "",
+            "## 3. Enerji, Makro Hedefleri & Türkiye Değişim Listesi (Intervention)",
+            f"- **BMH (Mifflin-St Jeor):** {e['bmh_kcal']} kcal | **TDEE:** {e['tdee_kcal']} kcal",
+            f"- **Hedef Günlük Enerji:** **{e['hedef_kalori_kcal']} kcal/gün** | **Su Hedefi:** {e['gunluk_su_ml']} ml",
+            f"- **Makro Hedefi:** CHO `{m['karbonhidrat_g']} g (%{m['karbonhidrat_yuzde']})` | PRO `{m['protein_g']} g (%{m['protein_yuzde']})` | YAĞ `{m['yag_g']} g (%{m['yag_yuzde']})`",
+            f"- **ML Klinik Strateji ({ml['kullanilan_model']}):** {ml['onerilen_diyet_stratejisi']} *(Güven: %{ml['guven_skoru']})*",
+            "",
+            "| Besin Grubu | Günlük Değişim |",
+            "| :--- | :---: |",
+            f"| Süt / Yoğurt | {d['sut_yogurt']} |",
+            f"| Et / Yumurta / Peynir | {d['et_yumurta_peynir']} |",
+            f"| Ekmek / Tahıl / Kurubaklagil (EYG) | {d['ekmek_tahil_eyg']} |",
+            f"| Sebze | {d['sebze']} |",
+            f"| Meyve | {d['meyve']} |",
+            f"| Yağ | {d['yag']} |",
+            f"| **Değişim Toplam** | **{d['degisim_toplam_kcal']} kcal** |",
+            "",
+            "## 4. Kan Değerleri & Tıbbi Beslenme Kuralları",
+        ]
+    )
+
+    for b in plan["klinik_bulgular"]:
+        lines.append(f"- **{b['kategori']}** (*{b['bulgu']}*): {b['beslenme_kurali']}")
+
+    lines.extend(["", "## 5. İlaç–Besin ve İlaç–Mikro Besin Etkileşimleri (DrugBank 6.0)"])
+    for ilac in plan["ilac_etkilesimleri"]:
+        uyarilar = "; ".join(ilac["turkce_uyarilar"]) if ilac["turkce_uyarilar"] else "Özel uyarı yok."
+        lines.append(f"- **{ilac['girilen_ilac']}** (*{ilac['eslesen_etken_madde'] or 'Eşleşmedi'}*): {uyarilar}")
+
+    lines.extend(
+        [
+            "",
+            "## 6. 7 Günlük Optimize Edilmiş Türk Mutfağı Menü Planı",
+            f"> **Optimizasyon Özeti:** 7 Günlük Ortalama **{opt['ortalama_gunluk_kcal']} kcal** (Hedef: {opt['hedef_kalori_kcal']} kcal — **%{opt['ortalama_kalori_uyum_yuzde']} uyum**) | "
+            f"Ort. PRO: `{opt['ortalama_protein_g']} g` | Ort. CHO: `{opt['ortalama_karbonhidrat_g']} g` | Ort. YAĞ: `{opt['ortalama_yag_g']} g` | Ort. Lif: `{opt['ortalama_lif_g']} g` | Ort. Sodyum: `{opt['ortalama_sodyum_mg']} mg`",
+            "",
+        ]
+    )
+
+    for g in plan["haftalik_menu"]:
+        t = g["gunluk_toplam"]
+        lines.extend(
+            [
+                f"### {g['gun']} *(Toplam: {t['kcal']} kcal — %{g['kalori_uyum_yuzde']} uyum | PRO: {t['protein_g']}g, CHO: {t['karbonhidrat_g']}g, YAĞ: {t['yag_g']}g, Lif: {t['lif_g']}g, Na: {t['sodyum_mg']}mg)*",
+                f"- **Kahvaltı:** {g['kahvalti']}",
+                f"- **Kuşluk:** {g['kusluk_ara_ogun']}",
+                f"- **Öğle:** {g['ogle']}",
+                f"- **İkindi:** {g['ikindi_ara_ogun']}",
+                f"- **Akşam:** {g['aksam']}",
+                f"- **İlaç & Su:** {g['ilac_ve_su_notu']}",
+                "",
+            ]
+        )
+
+    lines.append("---")
+    lines.append("*Not: Beslenme Bakım Süreci (ADIME) ve diyetisyenlik eğitimi desteği için üretilmiştir.*")
+    return "\n".join(lines)
+
+
+if __name__ == "__main__":
+    ai = DietAI()
+    demo = PatientProfile(
+        ad_soyad="Ayşe Yılmaz",
+        yas=54,
+        cinsiyet="kadin",
+        boy_cm=162,
+        kilo_kg=84,
+        aktivite_duzeyi="hafif",
+        hedef="kilo_verme",
+        hastaliklar=["Tip 2 Diyabet", "Hipertansiyon"],
+        ilaclar=["Glucophage", "Coumadin", "Euthyrox"],
+        kan_degerleri=BloodValues(
+            aclik_glukoz=148,
+            hba1c=7.4,
+            ldl=155,
+            trigliserid=195,
+            tansiyon_sistolik=145,
+            tansiyon_diyastolik=92,
+            ferritin=14,
+            d_vitamini=16,
+        ),
+        sevdigi_yemekler=["tavuk", "mercimek", "kabak", "yoğurt"],
+        sevmedigi_yemekler=["patlıcan", "pırasa", "balık"],
+    )
+    res = ai.build_full_plan(demo)
+    print(generate_homework_report_md(res))

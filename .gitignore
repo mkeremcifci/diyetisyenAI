@@ -1,0 +1,19 @@
+# Ham ve ara veri setleri (canlı sunucuda gerekmez)
+dataset/
+data/processed/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+.env
+
+# Frontend
+frontend/node_modules/
+frontend/dist/
+frontend/.env
+frontend/.env.local
+
+# OS
+.DS_Store
