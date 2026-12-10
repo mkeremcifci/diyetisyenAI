@@ -71,21 +71,57 @@ def evaluate_clinical_rules(patient: PatientProfile, constraints: FilterConstrai
             }
         )
 
-    # 4. Böbrek fonksiyonu & Potasyum
+    # 4. Böbrek fonksiyonu, Üre & Elektrolitler (Potasyum, Sodyum)
     if (
         (bv.potasyum is not None and bv.potasyum >= 5.1)
         or (bv.egfr is not None and bv.egfr < 60)
         or (bv.kreatinin is not None and bv.kreatinin > 1.3)
+        or (bv.ure is not None and bv.ure > 43)
         or "bobrek" in diseases
     ):
-        constraints.exclude_high_potassium = True
+        if (bv.potasyum is not None and bv.potasyum >= 5.1) or (bv.egfr is not None and bv.egfr < 45):
+            constraints.exclude_high_potassium = True
         constraints.max_sodium_mg = min(constraints.max_sodium_mg or 2000, 2000)
         findings.append(
             {
-                "kategori": "Böbrek / Elektrolit",
+                "kategori": "Böbrek / Üre / Elektrolit",
                 "siddet": "yuksek",
-                "bulgu": f"Potasyum: {bv.potasyum} mEq/L, Kreatinin: {bv.kreatinin} mg/dL, eGFR: {bv.egfr}",
-                "beslenme_kurali": "Yüksek potasyumlu besinler (patates, muz, avokado, domates salçası, kuru meyveler, koyu yeşil yapraklılar) sınırlandırılmalı; sebzeler haşlanıp suyu dökülerek pişirilmelidir.",
+                "bulgu": f"Üre: {bv.ure} mg/dL, Kreatinin: {bv.kreatinin} mg/dL, eGFR: {bv.egfr}, Potasyum: {bv.potasyum} mEq/L",
+                "beslenme_kurali": "Protein alımı yüksek biyolojik değerli kaynaklarla (0.6–0.8 g/kg/gün) sınırlandırılmalı, yeterli enerji ile doku yıkımı önlenmeli; potasyum ve fosfor düzeyi izlenmelidir.",
+            }
+        )
+
+    # 4b. Sodyum (Hiponatremi / Hipernatremi)
+    if bv.sodyum is not None and bv.sodyum < 135:
+        findings.append(
+            {
+                "kategori": "Elektrolit (Hiponatremi)",
+                "siddet": "yuksek",
+                "bulgu": f"Serum Sodyum (Na+): {bv.sodyum} mEq/L (<135)",
+                "beslenme_kurali": "Hiponatremi nedeniyle aşırı sıvı alımından kaçınılmalı (sıvı hedefi hekim onayıyla ~1500 ml düzeyinde kontrollü tutulmalı) ve aşırı/gereksiz tuz kısıtlaması gözden geçirilmelidir.",
+            }
+        )
+    elif bv.sodyum is not None and bv.sodyum > 145:
+        constraints.max_sodium_mg = min(constraints.max_sodium_mg or 1800, 1800)
+        findings.append(
+            {
+                "kategori": "Elektrolit (Hipernatremi)",
+                "siddet": "yuksek",
+                "bulgu": f"Serum Sodyum (Na+): {bv.sodyum} mEq/L (>145)",
+                "beslenme_kurali": "Diyet sodyumu sıkı kısıtlanmalı (<=1800 mg/gün) ve hekim gözetiminde hidrasyon desteklenmelidir.",
+            }
+        )
+
+    # 4c. Koagülasyon (PT INR >= 2.0 -> K vitamini sabit/kontrollü)
+    if bv.pt_inr is not None and bv.pt_inr >= 2.0:
+        constraints.limit_vitamin_k = True
+        constraints.forbidden_keywords.append("greyfurt")
+        findings.append(
+            {
+                "kategori": "Koagülasyon (Yüksek PT INR)",
+                "siddet": "yuksek",
+                "bulgu": f"PT INR: {bv.pt_inr} (Referans: 0.8–1.3)",
+                "beslenme_kurali": "Yüksek INR nedeniyle K vitamini zengin koyu yeşil yapraklı sebzeler (ıspanak, pazı, brokoli, maydanoz) ani dalgalanma yaratmayacak şekilde sınırlandırılmalı/sabit tutulmalı; greyfurt ve kan sulandırıcı bitkisel takviyelerden kaçınılmalıdır.",
             }
         )
 
@@ -231,9 +267,17 @@ def generate_pes_diagnoses(patient: PatientProfile, energy_summary: dict, findin
         pes_list.append(
             f"**Yetersiz demir alımı / biyoyararlanımı (P)**, demir emilimini azaltan beslenme alışkanlıklarına bağlı olarak **(E)**, hematolojik bulgular ({cats['Demir / Anemi']}) ile kanıtlanmıştır **(S)**."
         )
-    if "Böbrek / Elektrolit" in cats:
+    if "Böbrek / Üre / Elektrolit" in cats:
         pes_list.append(
-            f"**Elektrolit ve protein metabolizması değişikliği (P)**, renal fonksiyon azalmasına bağlı olarak **(E)**, laboratuvar bulguları ({cats['Böbrek / Elektrolit']}) ile kanıtlanmıştır **(S)**."
+            f"**Protein ve elektrolit metabolizması değişikliği (P)**, renal fonksiyon azalması ve üremiye bağlı olarak **(E)**, laboratuvar bulguları ({cats['Böbrek / Üre / Elektrolit']}) ile kanıtlanmıştır **(S)**."
+        )
+    if "Elektrolit (Hiponatremi)" in cats:
+        pes_list.append(
+            f"**Sıvı–elektrolit dengesizliği (P)**, aşırı sıvı alımı veya altta yatan klinik tabloya bağlı olarak **(E)**, düşük serum sodyumu ({cats['Elektrolit (Hiponatremi)']}) ile kanıtlanmıştır **(S)**."
+        )
+    if "Koagülasyon (Yüksek PT INR)" in cats:
+        pes_list.append(
+            f"**İlaç–besin etkileşimi riski (P)**, antikoagülan etki ve K vitamini alımındaki dalgalanma riskine bağlı olarak **(E)**, yüksek INR değeri ({cats['Koagülasyon (Yüksek PT INR)']}) ile kanıtlanmıştır **(S)**."
         )
 
     return pes_list

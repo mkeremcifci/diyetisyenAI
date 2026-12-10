@@ -64,16 +64,27 @@ def calculate_energy_and_macros(patient: PatientProfile) -> tuple[dict, dict]:
     cho_pct, pro_pct, fat_pct = 50, 20, 30
     if "diyabet" in diseases_norm or (bv.hba1c and bv.hba1c >= 6.5) or (bv.aclik_glukoz and bv.aclik_glukoz >= 126):
         cho_pct, pro_pct, fat_pct = 45, 20, 35
-    if "bobrek" in diseases_norm or (bv.egfr and bv.egfr < 60) or (bv.kreatinin and bv.kreatinin > 1.3):
-        # Böbrek yetmezliğinde protein kontrolü (~0.8 g/kg)
-        target_pro_g = round(0.8 * ideal_kilo)
-        pro_pct = max(12, min(16, round((target_pro_g * 4 / hedef_kcal) * 100)))
+    if (
+        "bobrek" in diseases_norm
+        or (bv.egfr is not None and bv.egfr < 60)
+        or (bv.kreatinin is not None and bv.kreatinin > 1.3)
+        or (bv.ure is not None and bv.ure > 45)
+    ):
+        # Böbrek yetmezliği / yüksek ürede protein kontrolü (Üre >= 100 ise ~0.65 g/kg, aksi halde ~0.8 g/kg)
+        pro_per_kg = 0.65 if (bv.ure is not None and bv.ure >= 100) else 0.8
+        target_pro_g = round(pro_per_kg * ideal_kilo)
+        pro_pct = max(10, min(16, round((target_pro_g * 4 / hedef_kcal) * 100)))
         cho_pct = 55
         fat_pct = 100 - cho_pct - pro_pct
 
     cho_g = round((hedef_kcal * (cho_pct / 100.0)) / 4)
     pro_g = round((hedef_kcal * (pro_pct / 100.0)) / 4)
     fat_g = round((hedef_kcal * (fat_pct / 100.0)) / 9)
+
+    gunluk_su = round(patient.kilo_kg * 35)
+    if bv.sodyum is not None and bv.sodyum < 135:
+        # Hiponatremide aşırı sıvı yüklenmesini önlemek için kontrollü sıvı hedefi
+        gunluk_su = min(gunluk_su, 1500)
 
     enerji_ozet = {
         "bki": bmi,
@@ -91,7 +102,7 @@ def calculate_energy_and_macros(patient: PatientProfile) -> tuple[dict, dict]:
             "yag_g": fat_g,
             "yag_yuzde": fat_pct,
         },
-        "gunluk_su_ml": round(patient.kilo_kg * 35),
+        "gunluk_su_ml": gunluk_su,
     }
 
     # Türkiye Beslenme ve Diyetetik Değişim Listesi Hesabı

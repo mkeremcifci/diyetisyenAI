@@ -114,13 +114,16 @@ const BLOOD_FIELDS = [
   ["tansiyon_sistolik", "Tansiyon Sis.", "mmHg"],
   ["tansiyon_diyastolik", "Tansiyon Diy.", "mmHg"],
   ["potasyum", "Potasyum", "mEq/L"],
+  ["sodyum", "Sodyum (Na+)", "mEq/L"],
+  ["ure", "Üre", "mg/dL"],
+  ["kreatinin", "Kreatinin", "mg/dL"],
+  ["egfr", "eGFR", "mL/dk"],
+  ["pt_inr", "PT INR", "INR"],
   ["ferritin", "Ferritin", "ng/mL"],
   ["hemoglobin", "Hemoglobin", "g/dL"],
   ["b12", "Vitamin B12", "pg/mL"],
   ["d_vitamini", "D Vitamini", "ng/mL"],
   ["urik_asit", "Ürik Asit", "mg/dL"],
-  ["kreatinin", "Kreatinin", "mg/dL"],
-  ["egfr", "eGFR", "mL/dk"],
   ["tsh", "TSH", "mIU/L"],
 ];
 

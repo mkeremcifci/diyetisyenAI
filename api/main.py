@@ -112,6 +112,8 @@ class BloodValuesIn(BaseModel):
     d_vitamini: Optional[float] = None
     kreatinin: Optional[float] = None
     egfr: Optional[float] = None
+    ure: Optional[float] = None
+    pt_inr: Optional[float] = None
     tsh: Optional[float] = None
 
 

@@ -21,6 +21,8 @@ class BloodValues:
     d_vitamini: Optional[float] = None         # ng/mL
     kreatinin: Optional[float] = None          # mg/dL
     egfr: Optional[float] = None               # mL/min/1.73m2
+    ure: Optional[float] = None                # mg/dL
+    pt_inr: Optional[float] = None             # INR
     tsh: Optional[float] = None                # mIU/L
 
 
