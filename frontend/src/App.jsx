@@ -22,11 +22,15 @@ const PRESETS = {
       aclik_glukoz: "148",
       hba1c: "7.4",
       ldl: "155",
+      hdl: "",
       trigliserid: "195",
       total_kolesterol: "",
       tansiyon_sistolik: "145",
       tansiyon_diyastolik: "92",
       potasyum: "",
+      sodyum: "",
+      ure: "",
+      pt_inr: "",
       ferritin: "14",
       hemoglobin: "",
       b12: "",
@@ -55,11 +59,15 @@ const PRESETS = {
       aclik_glukoz: "",
       hba1c: "",
       ldl: "",
+      hdl: "",
       trigliserid: "",
       total_kolesterol: "",
       tansiyon_sistolik: "148",
       tansiyon_diyastolik: "88",
       potasyum: "5.4",
+      sodyum: "",
+      ure: "",
+      pt_inr: "",
       ferritin: "",
       hemoglobin: "",
       b12: "",
@@ -88,11 +96,15 @@ const PRESETS = {
       aclik_glukoz: "",
       hba1c: "",
       ldl: "",
+      hdl: "",
       trigliserid: "",
       total_kolesterol: "",
       tansiyon_sistolik: "",
       tansiyon_diyastolik: "",
       potasyum: "",
+      sodyum: "",
+      ure: "",
+      pt_inr: "",
       ferritin: "9",
       hemoglobin: "10.8",
       b12: "190",
@@ -109,6 +121,7 @@ const BLOOD_FIELDS = [
   ["aclik_glukoz", "Açlık Glukoz", "mg/dL"],
   ["hba1c", "HbA1c", "%"],
   ["ldl", "LDL", "mg/dL"],
+  ["hdl", "HDL", "mg/dL"],
   ["trigliserid", "Trigliserid", "mg/dL"],
   ["total_kolesterol", "Total Kol.", "mg/dL"],
   ["tansiyon_sistolik", "Tansiyon Sis.", "mmHg"],
@@ -188,13 +201,40 @@ export default function App() {
     setLoading(true);
     setError("");
     try {
+      const bloodLabelMap = Object.fromEntries(BLOOD_FIELDS.map(([k, lbl]) => [k, lbl]));
+      const invalidFields = [];
       const kan_degerleri = {};
       for (const [k, v] of Object.entries(form.kan)) {
         const cleaned = String(v || "").trim().replace(",", ".");
-        kan_degerleri[k] = cleaned === "" ? null : Number(cleaned);
+        if (cleaned === "") {
+          kan_degerleri[k] = null;
+        } else {
+          const num = Number(cleaned);
+          if (!Number.isFinite(num) || num < 0) {
+            invalidFields.push(bloodLabelMap[k] || k);
+          } else {
+            kan_degerleri[k] = num;
+          }
+        }
       }
 
       const insCleaned = String(form.gunluk_insulin_dozu || "").trim().replace(",", ".");
+      let insulinVal = null;
+      if (insCleaned !== "") {
+        const num = Number(insCleaned);
+        if (!Number.isFinite(num) || num <= 0) {
+          invalidFields.push("Günlük İnsülin Dozu");
+        } else {
+          insulinVal = num;
+        }
+      }
+
+      if (invalidFields.length > 0) {
+        setError(`Geçersiz sayısal değer girildi: ${invalidFields.join(", ")}. Lütfen yalnızca geçerli pozitif sayı girin.`);
+        setLoading(false);
+        return;
+      }
+
       const payload = {
         ad_soyad: form.ad_soyad,
         yas: Number(form.yas),
@@ -210,7 +250,7 @@ export default function App() {
         sevdigi_yemekler: form.sevdigi_yemekler,
         sevmedigi_yemekler: form.sevmedigi_yemekler,
         kan_degerleri,
-        gunluk_insulin_dozu: insCleaned === "" ? null : Number(insCleaned),
+        gunluk_insulin_dozu: insulinVal,
       };
 
       const res = await fetch(`${API_BASE}/api/analyze`, {

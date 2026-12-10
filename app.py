@@ -58,11 +58,12 @@ with st.sidebar:
         format_func=lambda x: {"kilo_verme": "Kilo Verme", "koruma": "Kilo Koruma", "kilo_alma": "Kilo Alma"}[x],
     )
     diyet_tercihi = st.selectbox("Diyet Tercihi", ["normal", "vejetaryen", "vegan"])
+    gunluk_insulin_dozu = parse_opt_float(st.text_input("Günlük İnsülin Dozu (Ünite — opsiyonel)", value=""))
 
     st.header("2. Hastalıklar, İlaçlar & Tercihler")
     hastaliklar = st.text_input("Hastalıklar (virgülle ayır)", value="Tip 2 Diyabet, Hipertansiyon")
     ilaclar = st.text_input("Kullandığı İlaçlar (virgülle ayır)", value="Glucophage, Coumadin, Euthyrox")
-    alerjiler = st.text_input("Alerji / İntolerans (virgülle ayır)", placeholder="gluten, laktoz, kuruyemiş, yumurta")
+    alerjiler = st.text_input("Alerji / İntolerans (virgülle ayır)", placeholder="gluten, laktoz, kuruyemiş, yumurta, balık")
     sevdigi = st.text_input("Sevdiği Yemekler / Malzemeler", value="tavuk, mercimek, kabak, yoğurt")
     sevmedigi = st.text_input("Sevmediği Yemekler / Malzemeler", value="patlıcan, pırasa, balık")
 
@@ -71,17 +72,23 @@ with st.sidebar:
     aclik_glukoz = parse_opt_float(c1.text_input("Açlık Glukoz (mg/dL)", value="142"))
     hba1c = parse_opt_float(c2.text_input("HbA1c (%)", value="7.1"))
     ldl = parse_opt_float(c1.text_input("LDL (mg/dL)", value="150"))
-    trigliserid = parse_opt_float(c2.text_input("Trigliserid (mg/dL)", value="185"))
-    total_kol = parse_opt_float(c1.text_input("Total Kolesterol", value=""))
-    tansiyon_sis = parse_opt_float(c2.text_input("Tansiyon Sistolik", value="145"))
-    tansiyon_diy = parse_opt_float(c1.text_input("Tansiyon Diyastolik", value="90"))
-    potasyum = parse_opt_float(c2.text_input("Potasyum (mEq/L)", value=""))
+    hdl = parse_opt_float(c2.text_input("HDL (mg/dL)", value=""))
+    trigliserid = parse_opt_float(c1.text_input("Trigliserid (mg/dL)", value="185"))
+    total_kol = parse_opt_float(c2.text_input("Total Kolesterol", value=""))
+    tansiyon_sis = parse_opt_float(c1.text_input("Tansiyon Sistolik", value="145"))
+    tansiyon_diy = parse_opt_float(c2.text_input("Tansiyon Diyastolik", value="90"))
+    potasyum = parse_opt_float(c1.text_input("Potasyum (mEq/L)", value=""))
+    sodyum = parse_opt_float(c2.text_input("Sodyum (mEq/L)", value=""))
+    ure = parse_opt_float(c1.text_input("Üre (mg/dL)", value=""))
+    kreatinin = parse_opt_float(c2.text_input("Kreatinin (mg/dL)", value=""))
+    egfr = parse_opt_float(c1.text_input("eGFR (mL/dk)", value=""))
+    pt_inr = parse_opt_float(c2.text_input("PT INR", value=""))
     ferritin = parse_opt_float(c1.text_input("Ferritin (ng/mL)", value="15"))
     hemoglobin = parse_opt_float(c2.text_input("Hemoglobin (g/dL)", value=""))
     b12 = parse_opt_float(c1.text_input("Vitamin B12 (pg/mL)", value=""))
     d_vit = parse_opt_float(c2.text_input("D Vitamini (ng/mL)", value="17"))
     urik_asit = parse_opt_float(c1.text_input("Ürik Asit (mg/dL)", value=""))
-    kreatinin = parse_opt_float(c2.text_input("Kreatinin (mg/dL)", value=""))
+    tsh = parse_opt_float(c2.text_input("TSH (mIU/L)", value=""))
 
     run_btn = st.button("✨ Diyet Planı Oluştur", type="primary", use_container_width=True)
 
@@ -101,21 +108,28 @@ if run_btn:
             hba1c=hba1c,
             total_kolesterol=total_kol,
             ldl=ldl,
+            hdl=hdl,
             trigliserid=trigliserid,
             tansiyon_sistolik=tansiyon_sis,
             tansiyon_diyastolik=tansiyon_diy,
             potasyum=potasyum,
+            sodyum=sodyum,
+            ure=ure,
+            kreatinin=kreatinin,
+            egfr=egfr,
+            pt_inr=pt_inr,
             ferritin=ferritin,
             hemoglobin=hemoglobin,
             b12=b12,
             d_vitamini=d_vit,
             urik_asit=urik_asit,
-            kreatinin=kreatinin,
+            tsh=tsh,
         ),
         alerjiler=parse_csv_list(alerjiler),
         sevdigi_yemekler=parse_csv_list(sevdigi),
         sevmedigi_yemekler=parse_csv_list(sevmedigi),
         diyet_tercihi=diyet_tercihi,
+        gunluk_insulin_dozu=gunluk_insulin_dozu,
     )
 
     plan = ai.build_full_plan(patient)
@@ -135,7 +149,8 @@ if run_btn:
 
     with tab1:
         st.subheader("7 Günlük Kişiselleştirilmiş Türk Mutfağı Menüsü")
-        menu_df = pd.DataFrame(plan["haftalik_menu"])
+        menu_cols = ["gun", "kahvalti", "kusluk_ara_ogun", "ogle", "ikindi_ara_ogun", "aksam", "ilac_ve_su_notu"]
+        menu_df = pd.DataFrame(plan["haftalik_menu"])[menu_cols]
         menu_df.columns = ["Gün", "Kahvaltı", "Kuşluk Ara Öğün", "Öğle", "İkindi Ara Öğün", "Akşam", "İlaç & Su Notu"]
         st.dataframe(menu_df, use_container_width=True, hide_index=True)
 

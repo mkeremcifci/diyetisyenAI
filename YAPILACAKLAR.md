@@ -57,14 +57,14 @@ Bu dosya, projenin detaylı incelemesi sonucunda tespit edilen eksikler, hatalar
 
 ## 3. Kod Hataları (Bug'lar) ve Çökme Riskleri (Orta-Yüksek Öncelik)
 
-- [ ] **Streamlit uygulamasındaki (`app.py`) çökme hatasını ve eksik alanları düzelt** (`app.py`)
+- [x] **Streamlit uygulamasındaki (`app.py`) çökme hatasını ve eksik alanları düzelt** (`app.py`)
   - `menu_df` oluştururken yalnızca gösterilecek sütunları seç (10 sütuna 7 başlık atama `ValueError` hatasını gider).
   - Yeni eklenen kan değerlerini (`sodyum`, `ure`, `egfr`, `pt_inr`, `tsh`, `hdl`) ve `gunluk_insulin_dozu` alanını Streamlit arayüzüne ekle.
 - [x] **Boş ana yemek havuzunda `IndexError` çökmesini önle** (`src/ai/meal_optimizer.py`)
   - `avail_mains` boş kaldığında `rng.choice(avail_mains[:16])` çökmesi yerine anlamlı bir hata/uyarı veya güvenli alternatif döndür.
 - [x] **İlaç notu varken günlük su hedefinin kaybolmasını düzelt** (`src/ai/meal_optimizer.py`)
   - `ilac_ve_su_notu` alanında hem ilaç zamanlama notlarını hem de günlük su hedefini (`gunluk_su_ml`) her zaman birlikte göster.
-- [ ] **Frontend kan değeri validasyonunu ve eksik alanları düzelt** (`frontend/src/App.jsx`)
+- [x] **Frontend kan değeri validasyonunu ve eksik alanları düzelt** (`frontend/src/App.jsx`)
   - Kan değeri ve insülin kutularına geçersiz/sayı dışı metin girildiğinde sessizce `null` göndermek yerine kullanıcıya doğrulama uyarısı göster.
   - `PRESETS` objelerindeki `kan` sözlüklerine eksik alanları (`sodyum`, `ure`, `pt_inr`, `hdl`) ekle.
   - `hdl` alanını frontend `BLOOD_FIELDS` listesine ve `clinical_rules.py` lipid profili değerlendirmesine (düşük HDL uyarısı) ekle.
