@@ -2,6 +2,31 @@ from src.rules.models import PatientProfile, FilterConstraints
 from src.preprocessing.text_utils import normalize_search_text
 
 
+def _format_measured_values(
+    items: list[tuple[str, object, str]],
+    fallback: str = "Tanı beyanına göre (biyokimyasal ölçüm girilmedi)",
+) -> tuple[str, bool]:
+    """Yalnızca gerçekten girilmiş (None olmayan) ölçümleri metne çevirir."""
+    parts = []
+    for label, val, unit in items:
+        if val is not None:
+            suffix = f" {unit}" if unit and not unit.startswith("%") else (unit or "")
+            parts.append(f"{label}: {val}{suffix}")
+    if not parts:
+        return fallback, False
+    return ", ".join(parts), True
+
+
+def _format_bp(sis: object, diy: object) -> tuple[str, bool]:
+    if sis is not None and diy is not None:
+        return f"Tansiyon: {sis}/{diy} mmHg", True
+    if sis is not None:
+        return f"Sistolik Tansiyon: {sis} mmHg", True
+    if diy is not None:
+        return f"Diyastolik Tansiyon: {diy} mmHg", True
+    return "Hipertansiyon tanı beyanına göre (kan basıncı ölçümü girilmedi)", False
+
+
 def evaluate_clinical_rules(patient: PatientProfile, constraints: FilterConstraints) -> list[dict]:
     findings: list[dict] = []
     bv = patient.kan_degerleri
@@ -21,11 +46,16 @@ def evaluate_clinical_rules(patient: PatientProfile, constraints: FilterConstrai
         constraints.exclude_high_gi = True
         constraints.min_health_score = max(constraints.min_health_score, 65.0)
         constraints.min_fiber_g = max(constraints.min_fiber_g, 30)
+        bulgu_str, olcum_var = _format_measured_values(
+            [("Açlık Glukoz", bv.aclik_glukoz, "mg/dL"), ("HbA1c", bv.hba1c, "%")],
+            fallback="Diyabet / İnsülin direnci tanı beyanına göre (glisemik ölçüm girilmedi)",
+        )
         findings.append(
             {
                 "kategori": "Glisemik Kontrol",
                 "siddet": "yuksek" if severe else "orta",
-                "bulgu": f"Açlık Glukoz: {bv.aclik_glukoz} mg/dL, HbA1c: {bv.hba1c}%",
+                "bulgu": bulgu_str,
+                "olcum_var": olcum_var,
                 "beslenme_kurali": "Eklenmiş şeker ve basit karbonhidratlar çıkarılmalı; düşük glisemik indeksli tam tahıllar, yüksek posa (>=30 g/gün) ve düzenli ara öğünler planlanmalıdır.",
             }
         )
@@ -43,11 +73,20 @@ def evaluate_clinical_rules(patient: PatientProfile, constraints: FilterConstrai
             constraints.exclude_high_gi = True
         constraints.max_portion_sat_fat_g = 7.0
         constraints.min_fiber_g = max(constraints.min_fiber_g, 30)
+        bulgu_str, olcum_var = _format_measured_values(
+            [
+                ("Total Kolesterol", bv.total_kolesterol, "mg/dL"),
+                ("LDL", bv.ldl, "mg/dL"),
+                ("Trigliserid", bv.trigliserid, "mg/dL"),
+            ],
+            fallback="Hiperlipidemi / Yüksek kolesterol tanı beyanına göre (lipid ölçümü girilmedi)",
+        )
         findings.append(
             {
                 "kategori": "Lipid Profili",
-                "siddet": "yuksek" if (bv.ldl and bv.ldl >= 160) or (bv.trigliserid and bv.trigliserid >= 200) else "orta",
-                "bulgu": f"Total Kolesterol: {bv.total_kolesterol}, LDL: {bv.ldl}, Trigliserid: {bv.trigliserid} mg/dL",
+                "siddet": "yuksek" if (bv.ldl is not None and bv.ldl >= 160) or (bv.trigliserid is not None and bv.trigliserid >= 200) else "orta",
+                "bulgu": bulgu_str,
+                "olcum_var": olcum_var,
                 "beslenme_kurali": "Doymuş yağ <%7, trans yağ %0 olmalı; zeytinyağı, ceviz ve haftada en az 2 kez balık (omega-3) ile çözünür posa (yulaf, kurubaklagil) artırılmalıdır.",
             }
         )
@@ -62,11 +101,13 @@ def evaluate_clinical_rules(patient: PatientProfile, constraints: FilterConstrai
         constraints.max_sodium_mg = 2000
         constraints.max_portion_sodium_mg = 650.0
         constraints.forbidden_keywords.extend(["tursu", "salamura", "sucuk", "pastirma", "salam", "sosis"])
+        bulgu_str, olcum_var = _format_bp(bv.tansiyon_sistolik, bv.tansiyon_diyastolik)
         findings.append(
             {
                 "kategori": "Kan Basıncı (DASH)",
-                "siddet": "yuksek" if (bv.tansiyon_sistolik and bv.tansiyon_sistolik >= 140) else "orta",
-                "bulgu": f"Tansiyon: {bv.tansiyon_sistolik}/{bv.tansiyon_diyastolik} mmHg",
+                "siddet": "yuksek" if (bv.tansiyon_sistolik is not None and bv.tansiyon_sistolik >= 140) else "orta",
+                "bulgu": bulgu_str,
+                "olcum_var": olcum_var,
                 "beslenme_kurali": "DASH diyeti uygulanmalı; sodyum <=2000 mg/gün (yaklaşık <5 g tuz), turşu/salamura/işlenmiş etler çıkarılmalıdır.",
             }
         )
@@ -82,11 +123,21 @@ def evaluate_clinical_rules(patient: PatientProfile, constraints: FilterConstrai
         if (bv.potasyum is not None and bv.potasyum >= 5.1) or (bv.egfr is not None and bv.egfr < 45):
             constraints.exclude_high_potassium = True
         constraints.max_sodium_mg = min(constraints.max_sodium_mg or 2000, 2000)
+        bulgu_str, olcum_var = _format_measured_values(
+            [
+                ("Üre", bv.ure, "mg/dL"),
+                ("Kreatinin", bv.kreatinin, "mg/dL"),
+                ("eGFR", bv.egfr, "mL/dk"),
+                ("Potasyum", bv.potasyum, "mEq/L"),
+            ],
+            fallback="Kronik böbrek hastalığı tanı beyanına göre (böbrek fonksiyon testi girilmedi)",
+        )
         findings.append(
             {
                 "kategori": "Böbrek / Üre / Elektrolit",
                 "siddet": "yuksek",
-                "bulgu": f"Üre: {bv.ure} mg/dL, Kreatinin: {bv.kreatinin} mg/dL, eGFR: {bv.egfr}, Potasyum: {bv.potasyum} mEq/L",
+                "bulgu": bulgu_str,
+                "olcum_var": olcum_var,
                 "beslenme_kurali": "Protein alımı yüksek biyolojik değerli kaynaklarla (0.6–0.8 g/kg/gün) sınırlandırılmalı, yeterli enerji ile doku yıkımı önlenmeli; potasyum ve fosfor düzeyi izlenmelidir.",
             }
         )
@@ -98,6 +149,7 @@ def evaluate_clinical_rules(patient: PatientProfile, constraints: FilterConstrai
                 "kategori": "Elektrolit (Hiponatremi)",
                 "siddet": "yuksek",
                 "bulgu": f"Serum Sodyum (Na+): {bv.sodyum} mEq/L (<135)",
+                "olcum_var": True,
                 "beslenme_kurali": "Hiponatremi nedeniyle aşırı sıvı alımından kaçınılmalı (sıvı hedefi hekim onayıyla ~1500 ml düzeyinde kontrollü tutulmalı) ve aşırı/gereksiz tuz kısıtlaması gözden geçirilmelidir.",
             }
         )
@@ -108,6 +160,7 @@ def evaluate_clinical_rules(patient: PatientProfile, constraints: FilterConstrai
                 "kategori": "Elektrolit (Hipernatremi)",
                 "siddet": "yuksek",
                 "bulgu": f"Serum Sodyum (Na+): {bv.sodyum} mEq/L (>145)",
+                "olcum_var": True,
                 "beslenme_kurali": "Diyet sodyumu sıkı kısıtlanmalı (<=1800 mg/gün) ve hekim gözetiminde hidrasyon desteklenmelidir.",
             }
         )
@@ -121,6 +174,7 @@ def evaluate_clinical_rules(patient: PatientProfile, constraints: FilterConstrai
                 "kategori": "Koagülasyon (Yüksek PT INR)",
                 "siddet": "yuksek",
                 "bulgu": f"PT INR: {bv.pt_inr} (Referans: 0.8–1.3)",
+                "olcum_var": True,
                 "beslenme_kurali": "Yüksek INR nedeniyle K vitamini zengin koyu yeşil yapraklı sebzeler (ıspanak, pazı, brokoli, maydanoz) ani dalgalanma yaratmayacak şekilde sınırlandırılmalı/sabit tutulmalı; greyfurt ve kan sulandırıcı bitkisel takviyelerden kaçınılmalıdır.",
             }
         )
@@ -129,11 +183,16 @@ def evaluate_clinical_rules(patient: PatientProfile, constraints: FilterConstrai
     uric_limit = 7.0 if cinsiyet in ("erkek", "e", "male", "m") else 6.0
     if (bv.urik_asit is not None and bv.urik_asit >= uric_limit) or "gut" in diseases:
         constraints.exclude_high_purine = True
+        bulgu_str, olcum_var = _format_measured_values(
+            [("Ürik Asit", bv.urik_asit, "mg/dL")],
+            fallback="Gut / Yüksek ürik asit tanı beyanına göre (ürik asit ölçümü girilmedi)",
+        )
         findings.append(
             {
                 "kategori": "Ürik Asit / Gut",
                 "siddet": "yuksek",
-                "bulgu": f"Ürik Asit: {bv.urik_asit} mg/dL",
+                "bulgu": bulgu_str,
+                "olcum_var": olcum_var,
                 "beslenme_kurali": "Yüksek pürinli besinler (sakatat, hamsi/sardalya, aşırı kırmızı et, alkol) çıkarılmalı; günlük 2.5–3 L su tüketilmelidir.",
             }
         )
@@ -141,11 +200,16 @@ def evaluate_clinical_rules(patient: PatientProfile, constraints: FilterConstrai
     # 6. Demir / Ferritin / Anemi
     hb_limit = 13.0 if cinsiyet in ("erkek", "e", "male", "m") else 12.0
     if (bv.ferritin is not None and bv.ferritin < 20) or (bv.hemoglobin is not None and bv.hemoglobin < hb_limit) or "anemi" in diseases:
+        bulgu_str, olcum_var = _format_measured_values(
+            [("Ferritin", bv.ferritin, "ng/mL"), ("Hemoglobin", bv.hemoglobin, "g/dL")],
+            fallback="Demir eksikliği anemisi tanı beyanına göre (hematolojik ölçüm girilmedi)",
+        )
         findings.append(
             {
                 "kategori": "Demir / Anemi",
                 "siddet": "orta",
-                "bulgu": f"Ferritin: {bv.ferritin} ng/mL, Hemoglobin: {bv.hemoglobin} g/dL",
+                "bulgu": bulgu_str,
+                "olcum_var": olcum_var,
                 "beslenme_kurali": "Demir zengini besinler C vitamini (limon, biber, portakal) ile birlikte tüketilmeli; çay/kahve yemeklerden en az 1-2 saat sonra içilmelidir.",
             }
         )
@@ -157,6 +221,7 @@ def evaluate_clinical_rules(patient: PatientProfile, constraints: FilterConstrai
                 "kategori": "B12 Eksikliği",
                 "siddet": "orta",
                 "bulgu": f"Vitamin B12: {bv.b12} pg/mL",
+                "olcum_var": True,
                 "beslenme_kurali": "Yumurta, süt ürünleri, balık ve yağsız et gibi B12 kaynakları artırılmalı; hekim takibinde destek değerlendirilmelidir.",
             }
         )
@@ -166,15 +231,21 @@ def evaluate_clinical_rules(patient: PatientProfile, constraints: FilterConstrai
                 "kategori": "D Vitamini Eksikliği",
                 "siddet": "orta",
                 "bulgu": f"25(OH) D Vitamini: {bv.d_vitamini} ng/mL",
+                "olcum_var": True,
                 "beslenme_kurali": "Yağlı balık ve yumurta sarısı destekleyici olarak eklenmeli; güneşlenme ve hekim önerili D vitamini takviyesi planlanmalıdır.",
             }
         )
     if (bv.tsh is not None and bv.tsh > 4.2) or "hipotiroidi" in diseases or "tiroid" in diseases:
+        bulgu_str, olcum_var = _format_measured_values(
+            [("TSH", bv.tsh, "mIU/L")],
+            fallback="Hipotiroidi tanı beyanına göre (TSH ölçümü girilmedi)",
+        )
         findings.append(
             {
                 "kategori": "Tiroid / Hipotiroidi",
                 "siddet": "orta",
-                "bulgu": f"TSH: {bv.tsh} mIU/L",
+                "bulgu": bulgu_str,
+                "olcum_var": olcum_var,
                 "beslenme_kurali": "Selenyum (ceviz, yumurta, balık) ve çinko yeterli alınmalı; çiğ guatrojen sebzeler (çiğ lahana, brokoli, karnabahar) aşırı tüketilmemeli, pişirilerek tüketilmelidir.",
             }
         )
@@ -186,7 +257,8 @@ def evaluate_clinical_rules(patient: PatientProfile, constraints: FilterConstrai
             {
                 "kategori": "Karaciğer Yağlanması (NAFLD)",
                 "siddet": "yuksek",
-                "bulgu": "Hepatosteatoz / Karaciğer Yağlanması",
+                "bulgu": "Hepatosteatoz / Karaciğer Yağlanması (tanı beyanı)",
+                "olcum_var": False,
                 "beslenme_kurali": "Akdeniz diyeti uygulanmalı; fruktoz/basit şeker, alkol ve doymuş yağ tamamen kısıtlanmalı, %7–10 ağırlık kaybı hedeflenmelidir.",
             }
         )
@@ -196,7 +268,8 @@ def evaluate_clinical_rules(patient: PatientProfile, constraints: FilterConstrai
             {
                 "kategori": "Gastrointestinal (Reflü / Gastrit)",
                 "siddet": "orta",
-                "bulgu": "Reflü / Gastrit",
+                "bulgu": "Reflü / Gastrit (tanı beyanı)",
+                "olcum_var": False,
                 "beslenme_kurali": "Az ve sık beslenilmeli; çok yağlı, baharatlı, asitli gıdalar, çikolata ve kafein sınırlandırılmalı; yatmadan en az 3 saat önce yemek kesilmelidir.",
             }
         )
@@ -207,7 +280,8 @@ def evaluate_clinical_rules(patient: PatientProfile, constraints: FilterConstrai
             {
                 "kategori": "PKOS (Polikistik Over Sendromu)",
                 "siddet": "orta",
-                "bulgu": "PKOS",
+                "bulgu": "PKOS (tanı beyanı)",
+                "olcum_var": False,
                 "beslenme_kurali": "Anti-inflamatuvar ve düşük glisemik indeksli beslenme uygulanmalı; posa, omega-3 ve yeterli protein ile insülin duyarlılığı desteklenmelidir.",
             }
         )
@@ -236,48 +310,63 @@ def generate_pes_diagnoses(patient: PatientProfile, energy_summary: dict, findin
     pes_list: list[str] = []
     bmi = energy_summary["bki"]
     bmi_cls = energy_summary["bki_sinifi"]
+    aktivite_norm = normalize_search_text(patient.aktivite_duzeyi)
+    is_active = aktivite_norm in ("aktif", "cok aktif")
+
+    etiyoloji_enerji = (
+        "enerji gereksiniminin üzerinde alıma bağlı olarak"
+        if is_active
+        else "enerji gereksiniminin üzerinde alım ve yetersiz fiziksel aktiviteye bağlı olarak"
+    )
 
     if bmi >= 30.0:
         pes_list.append(
-            f"**Aşırı enerji alımı / Obezite (P)**, enerji gereksiniminin üzerinde alım ve yetersiz fiziksel aktiviteye bağlı olarak **(E)**, BKİ'nin {bmi} kg/m² ({bmi_cls}) olmasıyla kanıtlanmıştır **(S)**."
+            f"**Aşırı enerji alımı / Obezite (P)**, {etiyoloji_enerji} **(E)**, BKİ'nin {bmi} kg/m² ({bmi_cls}) olmasıyla kanıtlanmıştır **(S)**."
         )
     elif bmi >= 25.0:
         pes_list.append(
-            f"**Aşırı enerji alımı / Fazla kiloluluk (P)**, enerji gereksiniminin üzerinde alım ve yetersiz fiziksel aktiviteye bağlı olarak **(E)**, BKİ'nin {bmi} kg/m² ({bmi_cls}) olmasıyla kanıtlanmıştır **(S)**."
+            f"**Aşırı enerji alımı / Fazla kiloluluk (P)**, {etiyoloji_enerji} **(E)**, BKİ'nin {bmi} kg/m² ({bmi_cls}) olmasıyla kanıtlanmıştır **(S)**."
         )
     elif bmi < 18.5:
         pes_list.append(
             f"**Yetersiz enerji alımı (P)**, günlük gereksinimin karşılanamamasına bağlı olarak **(E)**, BKİ'nin {bmi} kg/m² (Zayıf) olmasıyla kanıtlanmıştır **(S)**."
         )
 
-    cats = {f["kategori"]: f["bulgu"] for f in findings}
-    if "Glisemik Kontrol" in cats:
+    by_cat = {f["kategori"]: f for f in findings}
+
+    def _evidence(cat: str, measured_label: str) -> str:
+        item = by_cat[cat]
+        if item.get("olcum_var", True):
+            return f"{measured_label} ({item['bulgu']})"
+        return f"tıbbi tanı öyküsü ({item['bulgu']})"
+
+    if "Glisemik Kontrol" in by_cat:
         pes_list.append(
-            f"**Karbonhidrat metabolizmasında bozulma / Tutarsız karbonhidrat alımı (P)**, insülin direnci / diyabete bağlı olarak **(E)**, biyokimyasal bulgular ({cats['Glisemik Kontrol']}) ile kanıtlanmıştır **(S)**."
+            f"**Karbonhidrat metabolizmasında bozulma / Tutarsız karbonhidrat alımı (P)**, insülin direnci / diyabete bağlı olarak **(E)**, {_evidence('Glisemik Kontrol', 'biyokimyasal bulgular')} ile kanıtlanmıştır **(S)**."
         )
-    if "Lipid Profili" in cats:
+    if "Lipid Profili" in by_cat:
         pes_list.append(
-            f"**Aşırı doymuş yağ alımı / Besin ögesi dengesizliği (P)**, dislipidemiye uygun olmayan beslenme örüntüsüne bağlı olarak **(E)**, lipid profili ({cats['Lipid Profili']}) ile kanıtlanmıştır **(S)**."
+            f"**Aşırı doymuş yağ alımı / Besin ögesi dengesizliği (P)**, dislipidemiye uygun olmayan beslenme örüntüsüne bağlı olarak **(E)**, {_evidence('Lipid Profili', 'lipid profili')} ile kanıtlanmıştır **(S)**."
         )
-    if "Kan Basıncı (DASH)" in cats:
+    if "Kan Basıncı (DASH)" in by_cat:
         pes_list.append(
-            f"**Aşırı sodyum alımı (P)**, tuzlu ve işlenmiş besin tüketimine bağlı olarak **(E)**, kan basıncı ölçümü ({cats['Kan Basıncı (DASH)']}) ile kanıtlanmıştır **(S)**."
+            f"**Aşırı sodyum alımı (P)**, tuzlu ve işlenmiş besin tüketimine bağlı olarak **(E)**, {_evidence('Kan Basıncı (DASH)', 'kan basıncı ölçümü')} ile kanıtlanmıştır **(S)**."
         )
-    if "Demir / Anemi" in cats:
+    if "Demir / Anemi" in by_cat:
         pes_list.append(
-            f"**Yetersiz demir alımı / biyoyararlanımı (P)**, demir emilimini azaltan beslenme alışkanlıklarına bağlı olarak **(E)**, hematolojik bulgular ({cats['Demir / Anemi']}) ile kanıtlanmıştır **(S)**."
+            f"**Yetersiz demir alımı / biyoyararlanımı (P)**, demir emilimini azaltan beslenme alışkanlıklarına bağlı olarak **(E)**, {_evidence('Demir / Anemi', 'hematolojik bulgular')} ile kanıtlanmıştır **(S)**."
         )
-    if "Böbrek / Üre / Elektrolit" in cats:
+    if "Böbrek / Üre / Elektrolit" in by_cat:
         pes_list.append(
-            f"**Protein ve elektrolit metabolizması değişikliği (P)**, renal fonksiyon azalması ve üremiye bağlı olarak **(E)**, laboratuvar bulguları ({cats['Böbrek / Üre / Elektrolit']}) ile kanıtlanmıştır **(S)**."
+            f"**Protein ve elektrolit metabolizması değişikliği (P)**, renal fonksiyon azalması ve üremiye bağlı olarak **(E)**, {_evidence('Böbrek / Üre / Elektrolit', 'laboratuvar bulguları')} ile kanıtlanmıştır **(S)**."
         )
-    if "Elektrolit (Hiponatremi)" in cats:
+    if "Elektrolit (Hiponatremi)" in by_cat:
         pes_list.append(
-            f"**Sıvı–elektrolit dengesizliği (P)**, aşırı sıvı alımı veya altta yatan klinik tabloya bağlı olarak **(E)**, düşük serum sodyumu ({cats['Elektrolit (Hiponatremi)']}) ile kanıtlanmıştır **(S)**."
+            f"**Sıvı–elektrolit dengesizliği (P)**, aşırı sıvı alımı veya altta yatan klinik tabloya bağlı olarak **(E)**, {_evidence('Elektrolit (Hiponatremi)', 'düşük serum sodyumu')} ile kanıtlanmıştır **(S)**."
         )
-    if "Koagülasyon (Yüksek PT INR)" in cats:
+    if "Koagülasyon (Yüksek PT INR)" in by_cat:
         pes_list.append(
-            f"**İlaç–besin etkileşimi riski (P)**, antikoagülan etki ve K vitamini alımındaki dalgalanma riskine bağlı olarak **(E)**, yüksek INR değeri ({cats['Koagülasyon (Yüksek PT INR)']}) ile kanıtlanmıştır **(S)**."
+            f"**İlaç–besin etkileşimi riski (P)**, antikoagülan etki ve K vitamini alımındaki dalgalanma riskine bağlı olarak **(E)**, {_evidence('Koagülasyon (Yüksek PT INR)', 'yüksek INR değeri')} ile kanıtlanmıştır **(S)**."
         )
 
     return pes_list
