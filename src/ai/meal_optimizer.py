@@ -3,49 +3,106 @@ from typing import Optional
 
 DAYS_TR = ["Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma", "Cumartesi", "Pazar"]
 
-# Klinik uyumlu kahvaltı ve ara öğün modülleri (kcal, pro, cho, fat, fib, sod)
+# Klinik uyumlu, çeşitli Türk kahvaltı modülleri (kcal, pro, cho, fat, fib, sod)
 BREAKFAST_OPTIONS = [
     {
-        "ad": "1 haşlanmış yumurta, 1 dilim (30 g) az tuzlu beyaz peynir, 5 zeytin, söğüş domates-salatalık",
-        "kcal": 215, "pro": 12.5, "cho": 5.0, "fat": 16.0, "fib": 2.0, "sod": 420,
+        "id": "bf_klasik_peynir",
+        "ad": "1 haşlanmış yumurta, 1 dilim (30 g) az tuzlu beyaz peynir, 5 adet az tuzlu zeytin, söğüş domates-salatalık-yeşillik",
+        "kcal": 215, "pro": 12.5, "cho": 5.0, "fat": 16.0, "fib": 2.0, "sod": 390,
         "dairy": True, "egg": True, "nuts": False, "vegan": False, "high_k": False,
     },
     {
-        "ad": "Lor peynirli (40 g) 1 yumurtalı yağsız menemen, 2 tam ceviz, söğüş yeşillik",
-        "kcal": 245, "pro": 14.0, "cho": 6.5, "fat": 18.0, "fib": 2.5, "sod": 260,
+        "id": "bf_lorlu_menemen",
+        "ad": "1 yumurtalı ve 2 yemek kaşığı lor peynirli yağsız menemen, 2 tam ceviz, söğüş salatalık",
+        "kcal": 240, "pro": 14.0, "cho": 6.5, "fat": 17.5, "fib": 2.5, "sod": 240,
         "dairy": True, "egg": True, "nuts": True, "vegan": False, "high_k": False,
     },
     {
-        "ad": "3 yemek kaşığı yulaf ezmesi + 1 su bardağı yarım yağlı süt/yoğurt + tarçın + 1 küçük elma",
-        "kcal": 260, "pro": 11.0, "cho": 38.0, "fat": 6.5, "fib": 6.0, "sod": 95,
+        "id": "bf_yulaf_kase",
+        "ad": "3 yemek kaşığı yulaf ezmesi + 1 su bardağı yarım yağlı süt/yoğurt + tarçın + 1 küçük yeşil elma",
+        "kcal": 255, "pro": 11.0, "cho": 37.0, "fat": 6.5, "fib": 6.0, "sod": 95,
         "dairy": True, "egg": False, "nuts": False, "vegan": False, "high_k": False,
     },
     {
-        "ad": "2 dilim (60 g) az tuzlu lor peyniri, 1 tatlı kaşığı zeytinyağı + kekik, domates-salatalık-biber",
-        "kcal": 175, "pro": 10.0, "cho": 6.0, "fat": 12.0, "fib": 2.5, "sod": 180,
+        "id": "bf_lor_zeytinyagi",
+        "ad": "3 yemek kaşığı (60 g) az tuzlu lor/çökelek peyniri, 1 tatlı kaşığı zeytinyağı + kekik, domates-salatalık-biber",
+        "kcal": 180, "pro": 10.5, "cho": 6.0, "fat": 12.0, "fib": 2.5, "sod": 170,
         "dairy": True, "egg": False, "nuts": False, "vegan": False, "high_k": False,
     },
     {
-        "ad": "1 haşlanmış yumurta, 1/4 avokado, 5 zeytin, domates-salatalık",
-        "kcal": 205, "pro": 7.5, "cho": 6.5, "fat": 16.5, "fib": 4.0, "sod": 220,
+        "id": "bf_sebzeli_omlet",
+        "ad": "1 yumurtalı biber-domatesli sebzeli omlet (1 tatlı kaşığı zeytinyağı ile), 1 dilim (30 g) az tuzlu peynir, yeşillik",
+        "kcal": 230, "pro": 12.0, "cho": 5.5, "fat": 17.5, "fib": 2.0, "sod": 360,
+        "dairy": True, "egg": True, "nuts": False, "vegan": False, "high_k": False,
+    },
+    {
+        "id": "bf_labne_ceviz",
+        "ad": "2 yemek kaşığı az yağlı labne/süzme yoğurt, 2 tam ceviz, 1 haşlanmış yumurta, söğüş domates-salatalık",
+        "kcal": 245, "pro": 11.5, "cho": 5.0, "fat": 19.5, "fib": 2.0, "sod": 220,
+        "dairy": True, "egg": True, "nuts": True, "vegan": False, "high_k": False,
+    },
+    {
+        "id": "bf_tost_ayran",
+        "ad": "1 dilim (30 g) az yağlı kaşar/beyaz peynirli yağsız tost, söğüş domates-salatalık-biber",
+        "kcal": 185, "pro": 10.0, "cho": 4.5, "fat": 13.5, "fib": 1.8, "sod": 340,
+        "dairy": True, "egg": False, "nuts": False, "vegan": False, "high_k": False,
+    },
+    {
+        "id": "bf_avokado_yumurta",
+        "ad": "1 haşlanmış yumurta, 1/4 avokado (limonlu), 5 adet zeytin, söğüş domates-salatalık",
+        "kcal": 205, "pro": 7.5, "cho": 6.5, "fat": 16.5, "fib": 4.0, "sod": 210,
         "dairy": False, "egg": True, "nuts": False, "vegan": False, "high_k": True,
     },
     {
-        "ad": "1 tatlı kaşığı zeytin ezmesi + 2 tam ceviz + 2 yemek kaşığı humus, domates-salatalık",
-        "kcal": 220, "pro": 6.5, "cho": 12.0, "fat": 16.0, "fib": 4.5, "sod": 280,
+        "id": "bf_sutsuz_menemen",
+        "ad": "1 yumurtalı bol biber-domatesli menemen (1 tatlı kaşığı zeytinyağı), 5 zeytin, söğüş salatalık",
+        "kcal": 195, "pro": 7.5, "cho": 6.0, "fat": 15.5, "fib": 2.5, "sod": 240,
+        "dairy": False, "egg": True, "nuts": False, "vegan": False, "high_k": False,
+    },
+    {
+        "id": "bf_zeytin_ezmesi_ceviz",
+        "ad": "1 tatlı kaşığı az tuzlu zeytin ezmesi, 2 tam ceviz, 1 haşlanmış yumurta, bol söğüş domates-salatalık",
+        "kcal": 225, "pro": 8.5, "cho": 5.5, "fat": 18.5, "fib": 2.5, "sod": 260,
+        "dairy": False, "egg": True, "nuts": True, "vegan": False, "high_k": False,
+    },
+    {
+        "id": "bf_bitkisel_yulaf",
+        "ad": "3 yemek kaşığı yulaf ezmesi + 1 su bardağı şekersiz badem/yulaf sütü + tarçın + 1 küçük yeşil elma",
+        "kcal": 230, "pro": 6.5, "cho": 36.0, "fat": 6.5, "fib": 6.5, "sod": 85,
+        "dairy": False, "egg": False, "nuts": False, "vegan": True, "high_k": False,
+    },
+    {
+        "id": "bf_fistik_ezmesi",
+        "ad": "1 tatlı kaşığı şekersiz fıstık/badem ezmesi + 1 küçük elma dilimleri + 5 zeytin, söğüş salatalık",
+        "kcal": 210, "pro": 5.5, "cho": 18.0, "fat": 13.0, "fib": 4.0, "sod": 160,
         "dairy": False, "egg": False, "nuts": True, "vegan": True, "high_k": False,
+    },
+    {
+        "id": "bf_zeytin_avokado_vegan",
+        "ad": "1/4 avokado (limonlu ve kekikli), 6 adet az tuzlu zeytin, 1 yemek kaşığı kabak çekirdeği, domates-salatalık",
+        "kcal": 215, "pro": 5.0, "cho": 7.5, "fat": 18.0, "fib": 4.5, "sod": 220,
+        "dairy": False, "egg": False, "nuts": False, "vegan": True, "high_k": True,
+    },
+    {
+        "id": "bf_humus_vegan",
+        "ad": "2 yemek kaşığı ev yapımı humus + 5 zeytin, domates-salatalık-yeşillik",
+        "kcal": 190, "pro": 6.0, "cho": 13.0, "fat": 12.5, "fib": 4.0, "sod": 240,
+        "dairy": False, "egg": False, "nuts": False, "vegan": True, "high_k": False,
     },
 ]
 
 SNACK_OPTIONS = [
-    {"ad": "1 küçük yeşil elma + 1 su bardağı yarım yağlı kefir/yoğurt", "kcal": 155, "pro": 7.0, "cho": 22.0, "fat": 4.0, "fib": 3.5, "sod": 90, "dairy": True, "nuts": False, "high_k": False},
-    {"ad": "1 orta boy armut + 8 çiğ badem", "kcal": 145, "pro": 3.0, "cho": 21.0, "fat": 6.0, "fib": 5.5, "sod": 5, "dairy": False, "nuts": True, "high_k": False},
-    {"ad": "1 su bardağı ayran + 2 tam ceviz", "kcal": 160, "pro": 6.5, "cho": 7.5, "fat": 11.5, "fib": 1.5, "sod": 210, "dairy": True, "nuts": True, "high_k": False},
-    {"ad": "1 kase çilek + 3 yemek kaşığı yarım yağlı yoğurt", "kcal": 115, "pro": 4.5, "cho": 15.0, "fat": 3.5, "fib": 3.0, "sod": 50, "dairy": True, "nuts": False, "high_k": False},
-    {"ad": "1 orta boy portakal + 10 çiğ fındık", "kcal": 150, "pro": 3.0, "cho": 18.0, "fat": 7.5, "fib": 4.5, "sod": 5, "dairy": False, "nuts": True, "high_k": False},
-    {"ad": "1 küçük elma + 1 yemek kaşığı çiğ kabak çekirdeği", "kcal": 135, "pro": 4.0, "cho": 17.0, "fat": 6.0, "fib": 3.5, "sod": 5, "dairy": False, "nuts": False, "high_k": False},
-    {"ad": "1 su bardağı sade kefir + tarçın", "kcal": 110, "pro": 6.5, "cho": 9.5, "fat": 5.0, "fib": 0.0, "sod": 95, "dairy": True, "nuts": False, "high_k": False},
-    {"ad": "1 orta boy salatalık + 2 yemek kaşığı humus", "kcal": 95, "pro": 3.5, "cho": 9.0, "fat": 5.0, "fib": 2.5, "sod": 140, "dairy": False, "nuts": False, "high_k": False},
+    {"id": "sn_elma_kefir", "ad": "1 küçük yeşil elma + 1 su bardağı yarım yağlı kefir/yoğurt", "kcal": 155, "pro": 7.0, "cho": 22.0, "fat": 4.0, "fib": 3.5, "sod": 90, "dairy": True, "nuts": False, "high_k": False},
+    {"id": "sn_armut_badem", "ad": "1 orta boy armut + 8 çiğ badem", "kcal": 145, "pro": 3.0, "cho": 21.0, "fat": 6.0, "fib": 5.5, "sod": 5, "dairy": False, "nuts": True, "high_k": False},
+    {"id": "sn_ayran_ceviz", "ad": "1 su bardağı az tuzlu ayran + 2 tam ceviz", "kcal": 160, "pro": 6.5, "cho": 7.5, "fat": 11.5, "fib": 1.5, "sod": 180, "dairy": True, "nuts": True, "high_k": False},
+    {"id": "sn_cilek_yogurt", "ad": "1 kase çilek + 3 yemek kaşığı yarım yağlı yoğurt", "kcal": 115, "pro": 4.5, "cho": 15.0, "fat": 3.5, "fib": 3.0, "sod": 50, "dairy": True, "nuts": False, "high_k": False},
+    {"id": "sn_portakal_findik", "ad": "1 orta boy portakal + 10 çiğ fındık", "kcal": 150, "pro": 3.0, "cho": 18.0, "fat": 7.5, "fib": 4.5, "sod": 5, "dairy": False, "nuts": True, "high_k": False},
+    {"id": "sn_elma_kabakcek", "ad": "1 küçük elma + 1 yemek kaşığı çiğ kabak çekirdeği", "kcal": 135, "pro": 4.0, "cho": 17.0, "fat": 6.0, "fib": 3.5, "sod": 5, "dairy": False, "nuts": False, "high_k": False},
+    {"id": "sn_kefir_tarcin", "ad": "1 su bardağı sade kefir + tarçın", "kcal": 110, "pro": 6.5, "cho": 9.5, "fat": 5.0, "fib": 0.0, "sod": 95, "dairy": True, "nuts": False, "high_k": False},
+    {"id": "sn_leblebi_elma", "ad": "1 küçük yeşil elma + 2 yemek kaşığı sarı leblebi", "kcal": 135, "pro": 4.5, "cho": 24.0, "fat": 1.5, "fib": 4.5, "sod": 15, "dairy": False, "nuts": False, "high_k": False},
+    {"id": "sn_mandalina_ceviz", "ad": "2 adet mandalina + 2 tam ceviz", "kcal": 155, "pro": 3.0, "cho": 17.0, "fat": 9.0, "fib": 3.0, "sod": 5, "dairy": False, "nuts": True, "high_k": False},
+    {"id": "sn_yogurt_yulaf", "ad": "4 yemek kaşığı yarım yağlı yoğurt + 1 yemek kaşığı yulaf + tarçın", "kcal": 125, "pro": 6.0, "cho": 13.0, "fat": 5.0, "fib": 1.5, "sod": 60, "dairy": True, "nuts": False, "high_k": False},
+    {"id": "sn_seftali_kabakcek", "ad": "1 orta boy şeftali + 1 yemek kaşığı çiğ kabak çekirdeği", "kcal": 130, "pro": 4.0, "cho": 16.0, "fat": 5.5, "fib": 3.0, "sod": 5, "dairy": False, "nuts": False, "high_k": False},
 ]
 
 BREAD_SLICE = {"kcal": 68, "pro": 2.5, "cho": 14.0, "fat": 0.5, "fib": 2.0, "sod": 110}
@@ -67,6 +124,21 @@ def _filter_templates(options: list[dict], c: dict) -> list[dict]:
             continue
         valid.append(opt)
     return valid or options[:1]
+
+
+PRIMARY_FOOD_GROUPS = [
+    "tavuk", "hindi", "köfte", "kofte", "kıyma", "kiyma", "dana", "kuzu", "balık", "balik", "somon", "hamsi",
+    "mercimek", "nohut", "fasulye", "börülce", "borulce", "barbunya", "humus",
+    "kabak", "patlıcan", "patlican", "karnabahar", "brokoli", "ıspanak", "ispanak",
+    "pırasa", "pirasa", "bamya", "enginar", "kereviz", "mantar", "lahana", "pazı", "pazi",
+    "bulgur", "pilav", "makarna", "erişte", "eriste", "patates", "tarhana", "yumurta", "avokado",
+]
+
+
+def _dish_themes(title: str) -> set[str]:
+    """Bir yemeğin ana malzemelerini/temasını çıkarır (aynı gün veya üst üste tekrarını önlemek için)."""
+    t = title.lower()
+    return {kw for kw in PRIMARY_FOOD_GROUPS if kw in t}
 
 
 def _format_household_measure(tarif_adi: str, scale: float) -> str:
@@ -176,6 +248,11 @@ def optimize_weekly_menu(
     used_mains: set[int] = set()
     used_soups: set[int] = set()
     used_salads: set[int] = set()
+    used_breakfasts: dict[str, int] = {}
+    used_snacks: dict[str, int] = {}
+    last_breakfast_id: Optional[str] = None
+    last_day_snack_ids: set[str] = set()
+    last_day_main_themes: set[str] = set()
 
     rng = random.Random(42)
     weekly_plan = []
@@ -187,6 +264,30 @@ def optimize_weekly_menu(
             avail_mains = mains
         avail_soups = [s for s in soups if s["recipe_id"] not in used_soups] or soups
         avail_salads = [s for s in salads if s["recipe_id"] not in used_salads] or salads
+
+        # Kahvaltı çeşitliliği: önce hiç kullanılmamışları, yoksa dün verilmeyen en az kullanılanları seç
+        unused_bf = [b for b in breakfasts if used_breakfasts.get(b["id"], 0) == 0]
+        if unused_bf:
+            avail_bfs = unused_bf
+        else:
+            min_use = min(used_breakfasts.get(b["id"], 0) for b in breakfasts)
+            avail_bfs = [
+                b for b in breakfasts
+                if used_breakfasts.get(b["id"], 0) == min_use and b["id"] != last_breakfast_id
+            ] or [b for b in breakfasts if b["id"] != last_breakfast_id] or breakfasts
+        # Humus haftada en fazla 1 gün
+        non_humus = [b for b in avail_bfs if not (b["id"] == "bf_humus_vegan" and used_breakfasts.get("bf_humus_vegan", 0) >= 1)]
+        avail_bfs = non_humus or avail_bfs
+
+        # Ara öğün çeşitliliği: dün verilen ara öğünler bugün tekrar etmesin, kullanılmamışlar öncelikli olsun
+        unused_sn = [s for s in snacks if used_snacks.get(s["id"], 0) == 0]
+        if len(unused_sn) >= 2:
+            avail_snacks = unused_sn
+        else:
+            not_yesterday = [s for s in snacks if s["id"] not in last_day_snack_ids]
+            pool = not_yesterday if len(not_yesterday) >= 2 else snacks
+            min_sn = min(used_snacks.get(s["id"], 0) for s in pool)
+            avail_snacks = [s for s in pool if used_snacks.get(s["id"], 0) <= min_sn + 1] or pool
 
         best_combo = None
         best_loss = float("inf")
@@ -207,9 +308,10 @@ def optimize_weekly_menu(
 
         n_trials = 500
         for _ in range(n_trials):
-            bf = rng.choice(breakfasts)
-            sn1 = rng.choice(snacks)
-            sn2 = None if (allow_skip_sn2 and rng.random() < 0.5) else rng.choice(snacks)
+            bf = rng.choice(avail_bfs)
+            sn1 = rng.choice(avail_snacks)
+            sn2_pool = [x for x in avail_snacks if x["id"] != sn1["id"]] or avail_snacks
+            sn2 = None if (allow_skip_sn2 and rng.random() < 0.5) else rng.choice(sn2_pool)
             sp = None if (allow_skip_soup and rng.random() < 0.4) else (rng.choice(avail_soups[:12]) if avail_soups else None)
             m_lunch = rng.choice(avail_mains[:16])
             m_dinner_pool = [x for x in avail_mains[:16] if x["recipe_id"] != m_lunch["recipe_id"]] or avail_mains
@@ -274,17 +376,28 @@ def optimize_weekly_menu(
                 fat += YOGURT_SIDE["fat"]
                 sod += YOGURT_SIDE["sod"]
 
-            # Çok amaçlı kayıp fonksiyonu (Kalori + Makro + Sodyum - ML Benzerlik - Sağlık Skoru)
+            # Çok amaçlı kayıp fonksiyonu (Kalori + Makro + Sodyum + Yemek Çeşitliliği - ML Benzerlik - Sağlık Skoru)
             kcal_err = abs(kcal - target_kcal) / max(1.0, target_kcal)
             pro_err = abs(pro - target_pro) / max(1.0, target_pro)
             cho_err = abs(cho - target_cho) / max(1.0, target_cho)
             fat_err = abs(fat - target_fat) / max(1.0, target_fat)
             sod_pen = max(0.0, (sod - max_sod) / max_sod) * (6.0 if is_low_sod else 4.5)
 
+            # Aynı gün öğle-akşam-salata arasında ve dünkü ana yemeklerle aynı ana malzemenin üst üste gelmesini cezalandır
+            l_themes = _dish_themes(m_lunch["tarif_adi"])
+            d_themes = _dish_themes(m_dinner["tarif_adi"])
+            s_themes = _dish_themes(sal["tarif_adi"]) if sal else set()
+            same_day_overlap = len(l_themes & d_themes) + len((l_themes | d_themes) & s_themes)
+            consec_day_overlap = len((l_themes | d_themes) & last_day_main_themes)
+            variety_pen = (same_day_overlap * 1.2) + (consec_day_overlap * 0.6)
+
             ml_bonus = (m_lunch["ml_benzerlik_skoru"] + m_dinner["ml_benzerlik_skoru"]) * 0.25
             health_bonus = ((m_lunch["health_score"] + m_dinner["health_score"]) / 200.0) * 0.20
 
-            loss = (4.5 * kcal_err) + (1.3 * pro_err) + (1.0 * cho_err) + (0.8 * fat_err) + sod_pen - ml_bonus - health_bonus
+            loss = (
+                (4.5 * kcal_err) + (1.3 * pro_err) + (1.0 * cho_err) + (0.8 * fat_err)
+                + sod_pen + variety_pen - ml_bonus - health_bonus
+            )
 
             if loss < best_loss:
                 best_loss = loss
@@ -306,6 +419,18 @@ def optimize_weekly_menu(
         # Seçilenleri kullanıldı olarak işaretle (7 gün çeşitlilik)
         used_mains.add(best_combo["m_lunch"]["recipe_id"])
         used_mains.add(best_combo["m_dinner"]["recipe_id"])
+        bf_id = best_combo["bf"]["id"]
+        used_breakfasts[bf_id] = used_breakfasts.get(bf_id, 0) + 1
+        last_breakfast_id = bf_id
+        sn1_id = best_combo["sn1"]["id"]
+        used_snacks[sn1_id] = used_snacks.get(sn1_id, 0) + 1
+        today_snacks = {sn1_id}
+        if best_combo["sn2"]:
+            sn2_id = best_combo["sn2"]["id"]
+            used_snacks[sn2_id] = used_snacks.get(sn2_id, 0) + 1
+            today_snacks.add(sn2_id)
+        last_day_snack_ids = today_snacks
+        last_day_main_themes = _dish_themes(best_combo["m_lunch"]["tarif_adi"]) | _dish_themes(best_combo["m_dinner"]["tarif_adi"])
         if best_combo["sp"]:
             used_soups.add(best_combo["sp"]["recipe_id"])
         if best_combo["sal"]:
